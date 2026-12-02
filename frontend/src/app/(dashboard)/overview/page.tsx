@@ -1,4 +1,5 @@
 import { Activity, Users, Database, Zap } from "lucide-react";
+import { ResearchOverview } from "@/components/ResearchOverview";
 
 export default function OverviewPage() {
   return (
@@ -15,9 +16,7 @@ export default function OverviewPage() {
         <StatCard title="Tasks/Hour" value="342" icon={<Zap className="text-cyan-400" />} />
       </div>
 
-      <div className="bg-[#10131E] border border-[#1e2330] rounded-xl p-6 h-96 flex items-center justify-center text-slate-500">
-        [ system graph component placeholder ]
-      </div>
+      <ResearchOverview />
     </div>
   );
 }
