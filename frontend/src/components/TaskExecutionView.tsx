@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useSearchParams } from "next/navigation";
 import {
   FileText,
@@ -8,20 +8,68 @@ import {
   PlayCircle,
   Pause,
 } from "lucide-react";
+import {
+  API_BASE_URL,
+  type ResearchSession,
+  type ResearchTraceStep,
+} from "@/lib/api";
+import {
+  getResearchSessionsSnapshot,
+  getServerResearchSessionsSnapshot,
+  subscribeToResearchSessions,
+  updateResearchSession,
+} from "@/lib/research-sessions";
 
-type TraceStepData = {
-  status: "success" | "warning" | "pending";
-  title: string;
-  role: string;
-  tag: string;
-  description: string;
-  tagType?: "success" | "warning" | "neutral";
-};
+type TraceStepData = ResearchTraceStep;
+type OrchestrationEvent =
+  | { type: "plan"; data: string[] }
+  | { type: "awaiting_approval"; data: { thread_id: string } }
+  | { type: "step"; data: TraceStepData }
+  | { type: "report"; data: string }
+  | { type: "done" };
+
+async function readOrchestrationEvents(
+  response: Response,
+  onEvent: (event: OrchestrationEvent) => void,
+) {
+  if (!response.ok) {
+    throw new Error(`Orchestration request failed: ${response.status}`);
+  }
+  if (!response.body) {
+    throw new Error("The orchestration response did not include a stream.");
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder("utf-8");
+  let buffer = "";
+
+  const parseLine = (line: string) => {
+    if (line.trim()) onEvent(JSON.parse(line) as OrchestrationEvent);
+  };
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split("\n");
+    buffer = lines.pop() ?? "";
+    lines.forEach(parseLine);
+  }
+
+  buffer += decoder.decode();
+  parseLine(buffer);
+}
 
 export function TaskExecutionView() {
   const searchParams = useSearchParams();
   const rawQuery = searchParams.get("q");
-  const query = rawQuery || "Waiting for prompt input...";
+  const sessionId = searchParams.get("session");
+  const sessionSnapshot = useSyncExternalStore(
+    subscribeToResearchSessions,
+    getResearchSessionsSnapshot,
+    getServerResearchSessionsSnapshot,
+  );
+  const savedSession = sessionSnapshot.sessions.find((session) => session.id === sessionId) ?? null;
 
   const [isExecuting, setIsExecuting] = useState(false);
   const [plan, setPlan] = useState<string[]>([]);
@@ -29,6 +77,32 @@ export function TaskExecutionView() {
   const [report, setReport] = useState<string | null>(null);
   const [threadId, setThreadId] = useState<string | null>(null);
   const [awaitingApproval, setAwaitingApproval] = useState(false);
+  const [executionError, setExecutionError] = useState<string | null>(null);
+  const [persistenceError, setPersistenceError] = useState<string | null>(null);
+  const startedSession = useRef<string | null>(null);
+  const query = rawQuery || savedSession?.query || "Waiting for prompt input...";
+  const sessionFailed = savedSession?.status === "failed";
+  const displayPlan = rawQuery ? plan : savedSession?.plan ?? plan;
+  const displaySteps = rawQuery ? steps : savedSession?.steps ?? steps;
+  const displayReport = rawQuery ? report : savedSession?.report || report;
+  const displayIsExecuting = isExecuting;
+  const displayAwaitingApproval = rawQuery
+    ? awaitingApproval
+    : awaitingApproval ||
+      (!isExecuting && savedSession?.status === "running" && Boolean(savedSession.thread_id));
+  const activeThreadId = rawQuery ? threadId : savedSession?.thread_id ?? threadId;
+  const visiblePersistenceError = persistenceError ?? sessionSnapshot.error;
+
+  const persistSession = useCallback((updates: Partial<ResearchSession>) => {
+    if (!sessionId) return;
+    try {
+      updateResearchSession(sessionId, updates);
+      setPersistenceError(null);
+    } catch (error) {
+      console.error("Could not save research session details", error);
+      setPersistenceError("Session details could not be saved in this browser.");
+    }
+  }, [sessionId]);
 
   const startExecution = useCallback(async (promptQuery: string) => {
     setIsExecuting(true);
@@ -37,93 +111,98 @@ export function TaskExecutionView() {
     setReport(null);
     setAwaitingApproval(false);
     setThreadId(null);
+    setExecutionError(null);
+    persistSession({
+      query: promptQuery,
+      status: "running",
+      plan: [],
+      steps: [],
+      report: "",
+      thread_id: undefined,
+      error: undefined,
+    });
 
     try {
-      const response = await fetch("http://localhost:8000/api/orchestrate/start", {
+      const response = await fetch(`${API_BASE_URL}/api/orchestrate/start`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ query: promptQuery }),
       });
 
-      const reader = response.body?.getReader();
-      const decoder = new TextDecoder("utf-8");
-
-      while (reader) {
-        const { done, value } = await reader.read();
-        if (done) break;
-
-        const chunk = decoder.decode(value);
-        const lines = chunk.split("\n").filter((line) => line.trim() !== "");
-
-        for (const line of lines) {
-          try {
-            const parsed = JSON.parse(line);
-
-            if (parsed.type === "plan") {
-              setPlan(parsed.data);
-            } else if (parsed.type === "awaiting_approval") {
-              setThreadId(parsed.data.thread_id);
-              setAwaitingApproval(true);
-              setIsExecuting(false);
-            }
-          } catch (err) {
-            console.error("Parse err", err, line);
-          }
+      let receivedApprovalRequest = false;
+      await readOrchestrationEvents(response, (event) => {
+        if (event.type === "plan") {
+          setPlan(event.data);
+          persistSession({ plan: event.data });
+        } else if (event.type === "awaiting_approval") {
+          receivedApprovalRequest = true;
+          setThreadId(event.data.thread_id);
+          setAwaitingApproval(true);
+          setIsExecuting(false);
+          persistSession({ thread_id: event.data.thread_id, status: "running" });
         }
+      });
+      if (!receivedApprovalRequest) {
+        throw new Error("The orchestration ended before it was ready for approval.");
       }
     } catch (error) {
       console.error("Execution error", error);
       setIsExecuting(false);
+      setAwaitingApproval(false);
+      const message = error instanceof Error ? error.message : "The orchestration failed.";
+      setExecutionError(message);
+      persistSession({ status: "failed", error: message });
     }
-  }, []);
+  }, [persistSession]);
 
   useEffect(() => {
     if (!rawQuery) return;
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+    const runKey = sessionId ?? rawQuery;
+    if (startedSession.current === runKey) return;
+    startedSession.current = runKey;
     startExecution(rawQuery);
-  }, [rawQuery, startExecution]);
+  }, [rawQuery, sessionId, startExecution]);
 
   const approveAndRun = async () => {
-    if (!threadId) return;
+    if (!activeThreadId) return;
     setAwaitingApproval(false);
     setIsExecuting(true);
+    setExecutionError(null);
+    persistSession({ status: "running", thread_id: activeThreadId });
 
     try {
-      const response = await fetch("http://localhost:8000/api/orchestrate/resume", {
+      const response = await fetch(`${API_BASE_URL}/api/orchestrate/resume`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ thread_id: threadId }),
+        body: JSON.stringify({ thread_id: activeThreadId }),
       });
 
-      const reader = response.body?.getReader();
-      const decoder = new TextDecoder("utf-8");
-
-      while (reader) {
-        const { done, value } = await reader.read();
-        if (done) break;
-
-        const chunk = decoder.decode(value);
-        const lines = chunk.split("\n").filter((line) => line.trim() !== "");
-
-        for (const line of lines) {
-          try {
-            const parsed = JSON.parse(line);
-
-            if (parsed.type === "step") {
-              setSteps((prev) => [...prev, parsed.data]);
-            } else if (parsed.type === "report") {
-              setReport(parsed.data);
-            } else if (parsed.type === "done") {
-              setIsExecuting(false);
-            }
-          } catch (err) {
-            console.error("Parse err", err, line);
-          }
+      let recordedSteps = displaySteps;
+      let completed = false;
+      await readOrchestrationEvents(response, (event) => {
+        if (event.type === "step") {
+          recordedSteps = [...recordedSteps, event.data];
+          setSteps(recordedSteps);
+          persistSession({ steps: recordedSteps });
+        } else if (event.type === "report") {
+          setReport(event.data);
+          persistSession({ report: event.data });
+        } else if (event.type === "done") {
+          completed = true;
+          setIsExecuting(false);
+          setThreadId(null);
+          persistSession({ status: "completed", thread_id: undefined, error: undefined });
         }
+      });
+      if (!completed) {
+        throw new Error("The orchestration ended before it reported completion.");
       }
     } catch (error) {
       console.error("Execution error", error);
       setIsExecuting(false);
+      const message = error instanceof Error ? error.message : "The orchestration failed.";
+      setExecutionError(message);
+      persistSession({ status: "failed", error: message });
     }
   };
 
@@ -133,23 +212,33 @@ export function TaskExecutionView() {
       <div className="flex items-center justify-between mb-6">
         <div className="flex flex-col gap-1">
           <div className="flex items-center gap-3">
-             <div className={`w-2.5 h-2.5 rounded-full shadow-[0_0_8px_rgba(245,158,11,0.6)] ${isExecuting ? 'bg-amber-500 animate-pulse' : 'bg-emerald-500'}`}></div>
+             <div className={`w-2.5 h-2.5 rounded-full ${
+               displayIsExecuting
+                 ? 'bg-amber-500 animate-pulse shadow-[0_0_8px_rgba(245,158,11,0.6)]'
+                 : sessionFailed
+                   ? 'bg-rose-500'
+                   : 'bg-emerald-500'
+             }`}></div>
              <h2 className="text-xl font-semibold text-white truncate max-w-xl">
                Task: {query}
              </h2>
           </div>
           <p className="text-slate-500 text-sm ml-5">
-            {awaitingApproval
+            {displayAwaitingApproval
               ? 'Plan ready — waiting for your approval to continue.'
-              : isExecuting
+              : displayIsExecuting
               ? 'Agents are currently orchestrating this workflow...'
+              : sessionFailed
+              ? 'This research session failed.'
+              : savedSession?.status === "running"
+              ? 'This session is marked as running.'
               : 'Execution complete.'}
           </p>
         </div>
 
         <div className="flex items-center gap-3 self-start shrink-0">
           <button className="px-4 py-2 rounded-lg border border-[#212638] text-slate-300 hover:text-white transition-colors text-sm font-medium flex items-center gap-2">
-            <Pause size={14} /> {isExecuting ? "Pause Executor" : "Resume Executor"}
+            <Pause size={14} /> {displayIsExecuting ? "Pause Executor" : "Resume Executor"}
           </button>
           <button
             onClick={() => startExecution(query)}
@@ -159,6 +248,17 @@ export function TaskExecutionView() {
           </button>
         </div>
       </div>
+
+      {executionError && (
+        <p role="alert" className="mb-5 rounded-lg border border-rose-500/25 bg-rose-500/10 px-4 py-3 text-sm text-rose-300">
+          {executionError}
+        </p>
+      )}
+      {visiblePersistenceError && (
+        <p role="alert" className="mb-5 rounded-lg border border-amber-500/25 bg-amber-500/10 px-4 py-3 text-sm text-amber-300">
+          {visiblePersistenceError}
+        </p>
+      )}
 
       {/* Two Column Layout */}
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_400px] gap-8">
@@ -170,18 +270,28 @@ export function TaskExecutionView() {
             <div className="flex justify-between items-center mb-4">
               <h3 className="font-semibold text-slate-200">Generated Research Plan</h3>
               <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-1 rounded ${
-                awaitingApproval ? 'bg-indigo-500/20 text-indigo-400' :
-                isExecuting ? 'bg-amber-500/20 text-amber-500' : 'bg-emerald-500/20 text-emerald-500'
+                displayAwaitingApproval ? 'bg-indigo-500/20 text-indigo-400' :
+                displayIsExecuting ? 'bg-amber-500/20 text-amber-500' :
+                sessionFailed ? 'bg-rose-500/20 text-rose-400' :
+                savedSession?.status === "completed" ? 'bg-emerald-500/20 text-emerald-500' : 'bg-amber-500/20 text-amber-500'
               }`}>
-                {awaitingApproval ? 'Awaiting Approval' : isExecuting ? 'Executing' : 'Approved & Executed'}
+                {displayAwaitingApproval
+                  ? 'Awaiting Approval'
+                  : displayIsExecuting
+                    ? 'Executing'
+                    : sessionFailed
+                      ? 'Failed'
+                      : savedSession?.status === "completed"
+                        ? 'Completed'
+                        : 'Running'}
               </span>
             </div>
 
-            {plan.length === 0 ? (
+            {displayPlan.length === 0 ? (
               <p className="text-sm text-slate-500 italic">Waiting for agents to draft plan...</p>
             ) : (
               <ol className="list-decimal list-inside text-sm text-slate-400 space-y-2 mb-4 animate-in fade-in">
-                {plan.map((stepItem, idx) => (
+                {displayPlan.map((stepItem, idx) => (
                   <li key={idx}>{stepItem}</li>
                 ))}
               </ol>
@@ -191,7 +301,7 @@ export function TaskExecutionView() {
               <button disabled className="px-3 py-1.5 rounded bg-[#1A1F2C] border border-[#2A3143] text-xs font-medium text-slate-500 cursor-not-allowed">
                 Edit Plan
               </button>
-              {awaitingApproval && (
+              {displayAwaitingApproval && (
                 <button
                   onClick={approveAndRun}
                   className="px-3 py-1.5 rounded bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium transition-colors"
@@ -207,11 +317,11 @@ export function TaskExecutionView() {
             <h3 className="font-semibold text-slate-200 mb-4">Live Agent Execution Trace</h3>
             <div className="relative pl-6 space-y-8 before:absolute before:inset-y-0 before:left-2.5 before:w-px before:bg-[#212638]">
 
-              {steps.length === 0 && (
+              {displaySteps.length === 0 && (
                  <p className="text-sm text-slate-500 italic">No agent actions recorded yet.</p>
               )}
 
-              {steps.map((step, idx) => (
+              {displaySteps.map((step, idx) => (
                 <TraceStep
                   key={idx}
                   status={step.status}
@@ -224,7 +334,7 @@ export function TaskExecutionView() {
                 />
               ))}
 
-              {isExecuting && (
+              {displayIsExecuting && (
                  <TraceStep
                     status="pending"
                     title="Agent Working..."
@@ -247,7 +357,7 @@ export function TaskExecutionView() {
                 <FileText size={16} className="text-indigo-400" />
                 <span className="text-sm font-medium text-slate-200">output.md</span>
               </div>
-              {steps.some(s => s.status === 'warning' && s.role === 'GROUNDEDNESS-CHECKER') && (
+              {displaySteps.some(s => s.status === 'warning' && s.role === 'GROUNDEDNESS-CHECKER') && (
                 <span className="text-[10px] font-bold text-amber-500 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/20">
                   Unverified citations present
                 </span>
@@ -255,19 +365,19 @@ export function TaskExecutionView() {
             </div>
 
             <div className="p-5 flex-1 overflow-y-auto whitespace-pre-wrap text-sm text-slate-300 leading-relaxed font-mono">
-              {!report ? (
+              {!displayReport ? (
                  <div className="flex items-center justify-center h-full text-slate-600">
-                   Report generation in progress...
+                   {sessionFailed ? "The report could not be completed." : "Report generation in progress..."}
                  </div>
               ) : (
                 <div className="animate-in fade-in">
-                   {report}
+                   {displayReport}
                 </div>
               )}
             </div>
 
             <div className="p-4 border-t border-[#1e2330] flex items-center justify-between text-slate-500 text-xs">
-              <span>{report ? 'Completed' : 'Drafting...'}</span>
+              <span>{sessionFailed ? "Failed" : savedSession?.status === "completed" ? "Completed" : "Drafting..."}</span>
               <div className="flex gap-2">
                 <button className="flex items-center gap-1.5 px-3 py-1.5 rounded hover:bg-[#1A1F2C] hover:text-slate-300 transition-colors border border-transparent hover:border-[#212638]">
                   <Copy size={13} /> Copy MD

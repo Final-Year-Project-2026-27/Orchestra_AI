@@ -2,10 +2,12 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Play } from "lucide-react";
+import { saveResearchSession } from "@/lib/research-sessions";
 
 export function CommandInput() {
   const router = useRouter();
   const [query, setQuery] = useState("");
+  const [error, setError] = useState<string | null>(null);
 
   const suggestions = [
     "How are companies mitigating prompt injection in RAG?",
@@ -15,8 +17,29 @@ export function CommandInput() {
   ];
 
   const handleRun = () => {
-    if (!query.trim()) return;
-    router.push(`/workflows?q=${encodeURIComponent(query)}`);
+    const submittedQuery = query.trim();
+    if (!submittedQuery) return;
+
+    const sessionId = crypto.randomUUID();
+    const timestamp = new Date().toISOString();
+    try {
+      saveResearchSession({
+        id: sessionId,
+        query: submittedQuery,
+        status: "running",
+        plan: [],
+        steps: [],
+        created_at: timestamp,
+        updated_at: timestamp,
+      });
+      setError(null);
+      router.push(
+        `/workflows?q=${encodeURIComponent(submittedQuery)}&session=${encodeURIComponent(sessionId)}`,
+      );
+    } catch (saveError) {
+      console.error("Could not save research session", saveError);
+      setError("Could not save this session. Check browser storage and try again.");
+    }
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -46,6 +69,8 @@ export function CommandInput() {
           </button>
         </div>
       </div>
+
+      {error && <p role="alert" className="text-sm text-rose-400">{error}</p>}
 
       <div className="flex flex-wrap gap-2 text-xs">
         {suggestions.map((sugg, idx) => (
