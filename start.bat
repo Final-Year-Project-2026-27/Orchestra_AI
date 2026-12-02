@@ -26,10 +26,36 @@ if errorlevel 1 (
 )
 
 docker info >nul 2>&1
-if errorlevel 1 (
-  echo [ERROR] Docker Engine is not running. Start Docker Desktop, wait until it is ready, then retry.
+if not errorlevel 1 goto :docker_ready
+
+echo [INFO] Docker Engine is not running. Attempting to start Docker Desktop...
+set "DOCKER_DESKTOP=%LOCALAPPDATA%\Programs\DockerDesktop\Docker Desktop.exe"
+if not exist "%DOCKER_DESKTOP%" set "DOCKER_DESKTOP=%ProgramFiles%\Docker\Docker\Docker Desktop.exe"
+if not exist "%DOCKER_DESKTOP%" set "DOCKER_DESKTOP=%ProgramFiles(x86)%\Docker\Docker\Docker Desktop.exe"
+if not exist "%DOCKER_DESKTOP%" set "DOCKER_DESKTOP=%LOCALAPPDATA%\Docker\Docker Desktop.exe"
+if not exist "%DOCKER_DESKTOP%" (
+  echo [ERROR] Docker Desktop was not found in the default install locations.
+  echo Start Docker Engine manually, then retry.
   goto :failure
 )
+
+start "" "%DOCKER_DESKTOP%"
+
+echo [INFO] Waiting for Docker Engine to become ready...
+set /a DOCKER_WAIT=0
+:wait_docker
+docker info >nul 2>&1
+if not errorlevel 1 goto :docker_ready
+if %DOCKER_WAIT% GEQ 60 (
+  echo [ERROR] Docker Engine did not become ready within 3 minutes. Check Docker Desktop, then retry.
+  goto :failure
+)
+set /a DOCKER_WAIT+=1
+ping -n 4 127.0.0.1 >nul
+goto :wait_docker
+
+:docker_ready
+echo [INFO] Docker Engine is ready.
 
 docker compose version >nul 2>&1
 if errorlevel 1 (
