@@ -69,7 +69,18 @@ Create `backend\.env`:
 \```
 GEMINI_API_KEY=your_key_here
 TAVILY_API_KEY=your_key_here
+FIREBASE_PROJECT_ID=your_firebase_project_id
+FIREBASE_SERVICE_ACCOUNT_PATH=firebase-service-account.json
 \```
+
+For Firebase Authentication, create a Firebase web app, enable **Email/Password**
+in Authentication providers, and copy its web configuration to
+`frontend\.env.local` using `frontend\.env.local.example` as a template. Add
+`localhost` to Firebase Authentication's authorized domains for local development.
+Place the downloaded Firebase Admin service-account JSON at
+`backend\firebase-service-account.json`. This file is git-ignored; keep it private
+and never put it in frontend variables or source control. Restart both services
+after setting these values.
 
 ### Docker (run both together)
 \```

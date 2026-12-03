@@ -8,6 +8,8 @@ backend/app/data/processed/
 # Node
 frontend/node_modules/
 frontend/.next/
+frontend/.env.local
+backend/firebase-service-account.json
 
 # General
 .DS_Store

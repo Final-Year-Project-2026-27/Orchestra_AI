@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   LayoutDashboard,
   Cpu,
@@ -13,11 +13,29 @@ import {
   Settings,
   ChevronLeft,
   ChevronRight,
+  LogOut,
 } from "lucide-react";
+import { signOut } from "firebase/auth";
+import { useAuth } from "@/contexts/AuthContext";
+import { getFirebaseAuth } from "@/lib/firebase";
 
 export function Sidebar() {
   const [isCollapsed, setIsCollapsed] = useState(false);
+  const [logoutError, setLogoutError] = useState<string | null>(null);
   const pathname = usePathname();
+  const router = useRouter();
+  const { user } = useAuth();
+
+  const handleSignOut = async () => {
+    setLogoutError(null);
+    try {
+      await signOut(getFirebaseAuth());
+      router.replace("/login");
+    } catch (error) {
+      console.error("Firebase sign-out failed", error);
+      setLogoutError("Could not sign out. Please try again.");
+    }
+  };
 
   return (
     <aside
@@ -93,6 +111,26 @@ export function Sidebar() {
           collapsed={isCollapsed}
           active={pathname === "/settings"}
         />
+        {user?.email && !isCollapsed && (
+          <p className="mt-3 truncate px-3 text-xs text-slate-500" title={user.email}>
+            {user.email}
+          </p>
+        )}
+        {logoutError && !isCollapsed && (
+          <p role="alert" className="mt-2 px-3 text-xs text-rose-400">{logoutError}</p>
+        )}
+        <button
+          type="button"
+          onClick={handleSignOut}
+          title={isCollapsed ? "Sign out" : undefined}
+          aria-label="Sign out"
+          className={`mt-2 flex w-full items-center gap-3 rounded-lg py-2.5 text-slate-400 transition-colors hover:bg-[#1C1F2B] hover:text-white ${
+            isCollapsed ? "justify-center px-0" : "px-3"
+          }`}
+        >
+          <LogOut size={20} />
+          {!isCollapsed && <span>Sign out</span>}
+        </button>
       </div>
     </aside>
   );

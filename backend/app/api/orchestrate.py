@@ -1,8 +1,9 @@
 import json
 import uuid
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from fastapi.responses import StreamingResponse
 from app.agents.graph import build_graph
+from app.core.firebase_auth import require_firebase_user
 
 router = APIRouter()
 graph = build_graph()
@@ -65,7 +66,7 @@ async def start_stream(query: str, thread_id: str):
     yield sse({"type": "awaiting_approval", "data": {"thread_id": thread_id}})
 
 
-@router.post("/api/orchestrate/start")
+@router.post("/api/orchestrate/start", dependencies=[Depends(require_firebase_user)])
 async def orchestrate_start(payload: dict):
     query = payload.get("query", "")
     thread_id = str(uuid.uuid4())
@@ -168,7 +169,7 @@ async def resume_stream(thread_id):
     yield sse({"type": "done"})
 
 
-@router.post("/api/orchestrate/resume")
+@router.post("/api/orchestrate/resume", dependencies=[Depends(require_firebase_user)])
 async def orchestrate_resume(payload: dict):
     thread_id = payload.get("thread_id")
     return StreamingResponse(resume_stream(thread_id), media_type="application/x-ndjson")

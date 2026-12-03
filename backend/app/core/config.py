@@ -9,6 +9,9 @@ BACKEND_DIR = Path(__file__).resolve().parents[2]
 class Settings(BaseSettings):
     gemini_api_key: str
     tavily_api_key: str
+    firebase_project_id: str | None = None
+    firebase_service_account_path: str | None = None
+    firebase_service_account_json: str | None = None
 
     model_config = SettingsConfigDict(env_file=BACKEND_DIR / ".env", extra="ignore")
 

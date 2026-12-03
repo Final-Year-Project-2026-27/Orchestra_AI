@@ -13,6 +13,7 @@ import {
   type ResearchSession,
   type ResearchTraceStep,
 } from "@/lib/api";
+import { getFirebaseIdToken } from "@/lib/firebase";
 import {
   getResearchSessionsSnapshot,
   getServerResearchSessionsSnapshot,
@@ -26,6 +27,7 @@ type OrchestrationEvent =
   | { type: "awaiting_approval"; data: { thread_id: string } }
   | { type: "step"; data: TraceStepData }
   | { type: "report"; data: string }
+  | { type: "error"; data: string }
   | { type: "done" };
 
 async function readOrchestrationEvents(
@@ -44,7 +46,13 @@ async function readOrchestrationEvents(
   let buffer = "";
 
   const parseLine = (line: string) => {
-    if (line.trim()) onEvent(JSON.parse(line) as OrchestrationEvent);
+    if (line.trim()) {
+      const event = JSON.parse(line) as OrchestrationEvent;
+      if (event.type === "error") {
+        throw new Error(event.data);
+      }
+      onEvent(event);
+    }
   };
 
   while (true) {
@@ -125,7 +133,10 @@ export function TaskExecutionView() {
     try {
       const response = await fetch(`${API_BASE_URL}/api/orchestrate/start`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${await getFirebaseIdToken()}`,
+        },
         body: JSON.stringify({ query: promptQuery }),
       });
 
@@ -173,7 +184,10 @@ export function TaskExecutionView() {
     try {
       const response = await fetch(`${API_BASE_URL}/api/orchestrate/resume`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${await getFirebaseIdToken()}`,
+        },
         body: JSON.stringify({ thread_id: activeThreadId }),
       });
 
