@@ -2,12 +2,13 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Play } from "lucide-react";
-import { saveResearchSession } from "@/lib/research-sessions";
+import { createRun } from "@/lib/api";
 
 export function CommandInput() {
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
   const suggestions = [
     "How are companies mitigating prompt injection in RAG?",
@@ -16,35 +17,26 @@ export function CommandInput() {
     "Summarize agent self-healing loops",
   ];
 
-  const handleRun = () => {
+  const handleRun = async () => {
     const submittedQuery = query.trim();
-    if (!submittedQuery) return;
+    if (!submittedQuery || submitting) return;
 
-    const sessionId = crypto.randomUUID();
-    const timestamp = new Date().toISOString();
+    setSubmitting(true);
+    setError(null);
     try {
-      saveResearchSession({
-        id: sessionId,
-        query: submittedQuery,
-        status: "running",
-        plan: [],
-        steps: [],
-        created_at: timestamp,
-        updated_at: timestamp,
-      });
-      setError(null);
-      router.push(
-        `/workflows?q=${encodeURIComponent(submittedQuery)}&session=${encodeURIComponent(sessionId)}`,
-      );
-    } catch (saveError) {
-      console.error("Could not save research session", saveError);
-      setError("Could not save this session. Check browser storage and try again.");
+      // The server starts the run and keeps it going, even if you leave the page.
+      const run = await createRun(submittedQuery);
+      router.push(`/workflows?session=${encodeURIComponent(run.id)}`);
+    } catch (caught) {
+      console.error("Could not start the research run", caught);
+      setError(caught instanceof Error ? caught.message : "Could not start the run. Is the backend running?");
+      setSubmitting(false);
     }
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
-      handleRun();
+    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+      void handleRun();
     }
   };
 
@@ -58,14 +50,16 @@ export function CommandInput() {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={handleKeyDown}
+          maxLength={2000}
         />
         <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-3">
           <span className="text-xs text-slate-500 hidden sm:inline-block">cmd + enter</span>
-          <button 
-            onClick={handleRun}
-            className="bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium px-4 py-2 rounded-lg flex items-center gap-2 transition-colors"
+          <button
+            onClick={() => void handleRun()}
+            disabled={submitting || query.trim().length < 3}
+            className="bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-medium px-4 py-2 rounded-lg flex items-center gap-2 transition-colors"
           >
-            Run Orchestration <Play size={14} fill="currentColor" />
+            {submitting ? "Starting..." : "Run Orchestration"} <Play size={14} fill="currentColor" />
           </button>
         </div>
       </div>

@@ -4,13 +4,6 @@ export const API_BASE_URL = (
   process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000"
 ).replace(/\/$/, "");
 
-export type SourceRecord = {
-  title?: string;
-  url?: string;
-  excerpt?: string;
-  kind?: string;
-};
-
 export type ResearchTraceStep = {
   status: "success" | "warning" | "pending";
   title: string;
@@ -18,20 +11,36 @@ export type ResearchTraceStep = {
   tag: string;
   description: string;
   tagType?: "success" | "warning" | "neutral";
+  duration_s?: number;
 };
 
-export type ResearchSession = {
+export type RunStatus =
+  | "planning"
+  | "awaiting_approval"
+  | "running"
+  | "completed"
+  | "failed"
+  | "interrupted";
+
+export type RunSummary = {
   id: string;
   query: string;
-  status: string;
-  plan?: string[];
-  steps?: ResearchTraceStep[];
-  report?: string;
-  thread_id?: string;
-  error?: string;
-  sources?: SourceRecord[];
-  created_at?: string;
-  updated_at?: string;
+  status: RunStatus;
+  stage: string | null;
+  stage_label: string | null;
+  stage_index: number;
+  stage_total: number;
+  error: string | null;
+  error_stage: string | null;
+  error_stage_label: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type Run = RunSummary & {
+  plan: string[];
+  steps: ResearchTraceStep[];
+  report: string;
 };
 
 export type KnowledgeDocument = {
@@ -42,19 +51,85 @@ export type KnowledgeDocument = {
   created_at?: string;
 };
 
-async function getJson<T>(path: string): Promise<T> {
+export class ApiError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const token = await getFirebaseIdToken();
   const response = await fetch(`${API_BASE_URL}${path}`, {
     cache: "no-store",
-    headers: { Authorization: `Bearer ${token}` },
+    ...init,
+    headers: {
+      Authorization: `Bearer ${token}`,
+      ...(init.body ? { "Content-Type": "application/json" } : {}),
+      ...init.headers,
+    },
   });
-  if (!response.ok) throw new Error(`Request failed: ${response.status}`);
+  if (!response.ok) {
+    let detail = `Request failed (${response.status})`;
+    try {
+      const body = await response.json();
+      if (typeof body?.detail === "string") detail = body.detail;
+      else if (Array.isArray(body?.detail)) detail = "Please check your question and try again.";
+    } catch {
+      // keep the generic message
+    }
+    throw new ApiError(detail, response.status);
+  }
   return (await response.json()) as T;
 }
 
-export async function fetchResearchSessions(limit = 5): Promise<ResearchSession[]> {
-  const data = await getJson<{ executions?: ResearchSession[] }>("/api/executions");
-  return (data.executions ?? []).slice(0, limit);
+export function isActiveStatus(status: RunStatus): boolean {
+  return status === "planning" || status === "running";
+}
+
+export function createRun(query: string): Promise<Run> {
+  return request<Run>("/api/runs", { method: "POST", body: JSON.stringify({ query }) });
+}
+
+export function fetchRun(id: string): Promise<Run> {
+  return request<Run>(`/api/runs/${encodeURIComponent(id)}`);
+}
+
+export async function fetchRuns(): Promise<RunSummary[]> {
+  const data = await request<{ runs?: RunSummary[] }>("/api/runs");
+  return data.runs ?? [];
+}
+
+export function approveRun(id: string): Promise<Run> {
+  return request<Run>(`/api/runs/${encodeURIComponent(id)}/approve`, { method: "POST" });
+}
+
+export function retryRun(id: string): Promise<Run> {
+  return request<Run>(`/api/runs/${encodeURIComponent(id)}/retry`, { method: "POST" });
+}
+
+/** One line that says where a run is, or where it broke. Used on the Overview cards. */
+export function describeRunProgress(run: RunSummary): string {
+  const stage = `${run.stage_label ?? "Starting"} (${run.stage_index} of ${run.stage_total})`;
+  switch (run.status) {
+    case "planning":
+      return `Planning: ${stage}`;
+    case "running":
+      return `Running: ${stage}`;
+    case "awaiting_approval":
+      return "Plan ready, waiting for your approval";
+    case "completed":
+      return "Completed";
+    case "failed":
+      return `Failed at ${run.error_stage_label ?? "an unknown stage"}${run.error ? `: ${run.error}` : ""}`;
+    case "interrupted":
+      return `Interrupted at ${run.error_stage_label ?? "an unknown stage"}: server restarted. Open the run to retry.`;
+  }
+}
+
+async function getJson<T>(path: string): Promise<T> {
+  return request<T>(path);
 }
 
 export async function fetchKnowledgeDocuments(limit = 5): Promise<KnowledgeDocument[]> {

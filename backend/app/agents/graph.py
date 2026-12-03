@@ -10,7 +10,7 @@ from app.agents.summarizer import summarizer_node
 from app.agents.writer import writer_node
 from app.agents.groundedness_checker import groundedness_node
 
-def build_graph():
+def build_graph(checkpointer=None):
     graph = StateGraph(AgentState)
 
     graph.add_node("planner", timed("planner", planner_node))
@@ -30,5 +30,6 @@ def build_graph():
     graph.add_edge("writer", "groundedness_checker")
     graph.add_edge("groundedness_checker", END)
 
-    checkpointer = MemorySaver()
+    if checkpointer is None:
+        checkpointer = MemorySaver()
     return graph.compile(checkpointer=checkpointer, interrupt_before=["researcher"])
