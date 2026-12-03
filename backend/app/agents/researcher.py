@@ -5,8 +5,8 @@ from app.agents.tools import web_search
 from app.retrieval.vectorstore import retrieve
 from app.security.sanitizer import sanitize_content, wrap_as_untrusted
 
-genai.configure(api_key=settings.gemini_api_key)
-model = genai.GenerativeModel("gemini-3.6-flash")
+genai.configure(api_key=settings.gemini_api_key, transport="rest")
+model = genai.GenerativeModel(settings.gemini_model)
 
 def researcher_node(state: AgentState) -> AgentState:
     query = state["query"]

@@ -2,8 +2,8 @@ import google.generativeai as genai
 from app.core.config import settings
 from app.agents.state import AgentState
 
-genai.configure(api_key=settings.gemini_api_key)
-model = genai.GenerativeModel("gemini-3.6-flash")
+genai.configure(api_key=settings.gemini_api_key, transport="rest")
+model = genai.GenerativeModel(settings.gemini_model)
 
 def summarizer_node(state: AgentState) -> AgentState:
     facts = "\n".join(state["verified_facts"])

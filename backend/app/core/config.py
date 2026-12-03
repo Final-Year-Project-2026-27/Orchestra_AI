@@ -9,6 +9,7 @@ BACKEND_DIR = Path(__file__).resolve().parents[2]
 class Settings(BaseSettings):
     gemini_api_key: str
     tavily_api_key: str
+    gemini_model: str = "gemini-3.5-flash-lite"
     firebase_project_id: str | None = None
     firebase_service_account_path: str | None = None
     firebase_service_account_json: str | None = None

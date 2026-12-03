@@ -1,7 +1,7 @@
 import google.generativeai as genai
 from app.core.config import settings
 
-genai.configure(api_key=settings.gemini_api_key)
+genai.configure(api_key=settings.gemini_api_key, transport="rest")
 
 def get_embedding(text: str) -> list[float]:
     """Converts a document chunk into a vector embedding."""
