@@ -36,7 +36,7 @@ async def approve_run(run_id: uuid.UUID, user: dict = Depends(require_firebase_u
 
 
 @router.get("")
-async def list_runs(days: int = Query(7, ge=1, le=90), user: dict = Depends(require_firebase_user)):
+async def list_runs(days: int = Query(7, ge=1, le=3650), user: dict = Depends(require_firebase_user)):
     runs = await asyncio.to_thread(store.list_runs, user["uid"], days)
     return {"runs": runs}
 

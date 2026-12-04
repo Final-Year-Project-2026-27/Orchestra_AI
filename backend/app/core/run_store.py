@@ -87,3 +87,28 @@ def mark_interrupted() -> None:
         "updated_at": _now(),
         "finished_at": _now(),
     }).in_("status", ["planning", "awaiting_approval", "running"]).execute()
+
+def delete_run(run_id: str, user_id: str) -> bool:
+    res = get_db().table("runs").delete().eq("id", run_id).eq("user_id", user_id).execute()
+    return bool(res.data)
+
+
+def record_export(user_id: str, run_id: str, kind: str, file_name: str) -> None:
+    get_db().table("exports").insert({
+        "user_id": user_id,
+        "run_id": run_id,
+        "kind": kind,
+        "file_path": file_name,
+    }).execute()
+
+
+def list_exports(user_id: str) -> list[dict]:
+    res = (
+        get_db().table("exports")
+        .select("id,run_id,kind,file_path,created_at")
+        .eq("user_id", user_id)
+        .order("created_at", desc=True)
+        .limit(500)
+        .execute()
+    )
+    return res.data

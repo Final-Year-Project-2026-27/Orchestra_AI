@@ -6,6 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api.documents import router as documents_router
 from app.api.orchestrate import router as orchestrate_router
 from app.api.runs import router as runs_router
+from app.api.exports import router as exports_router
 from app.core import run_store
 
 
@@ -31,6 +32,7 @@ app.add_middleware(
 app.include_router(orchestrate_router)
 app.include_router(documents_router)
 app.include_router(runs_router)
+app.include_router(exports_router)
 
 
 @app.get("/health")
