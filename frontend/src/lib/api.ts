@@ -28,6 +28,7 @@ export type ResearchSession = {
   steps?: ResearchTraceStep[];
   report?: string;
   thread_id?: string;
+  document_id?: string;
   error?: string;
   sources?: SourceRecord[];
   created_at?: string;

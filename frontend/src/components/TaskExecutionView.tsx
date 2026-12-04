@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useSearchParams } from "next/navigation";
+import { exportReportPdf } from "@/lib/exportPdf";
 import {
   FileText,
   Copy,
@@ -87,19 +88,54 @@ export function TaskExecutionView() {
   const [awaitingApproval, setAwaitingApproval] = useState(false);
   const [executionError, setExecutionError] = useState<string | null>(null);
   const [persistenceError, setPersistenceError] = useState<string | null>(null);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
   const startedSession = useRef<string | null>(null);
   const query = rawQuery || savedSession?.query || "Waiting for prompt input...";
   const sessionFailed = savedSession?.status === "failed";
+  const hasExistingThread = !!savedSession?.thread_id;
   const displayPlan = rawQuery ? plan : savedSession?.plan ?? plan;
   const displaySteps = rawQuery ? steps : savedSession?.steps ?? steps;
   const displayReport = rawQuery ? report : savedSession?.report || report;
-  const displayIsExecuting = isExecuting;
+  const displayIsExecuting = isExecuting && !hasExistingThread;
   const displayAwaitingApproval = rawQuery
     ? awaitingApproval
-    : awaitingApproval ||
-      (!isExecuting && savedSession?.status === "running" && Boolean(savedSession.thread_id));
+    : awaitingApproval || (!isExecuting && hasExistingThread && savedSession?.status === "running");
   const activeThreadId = rawQuery ? threadId : savedSession?.thread_id ?? threadId;
   const visiblePersistenceError = persistenceError ?? sessionSnapshot.error;
+
+  // PDF Export handlers
+  const handleCopy = async () => {
+    if (!displayReport) return;
+    await navigator.clipboard.writeText(displayReport);
+    setToastMessage("Copied to clipboard!");
+    setTimeout(() => setToastMessage(null), 2000);
+  };
+
+  const handleDownload = () => {
+    if (!displayReport) return;
+    const blob = new Blob([displayReport], { type: "text/markdown" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    const filename = query.replace(/\s+/g, '-').toLowerCase() || 'report';
+    a.download = `${filename}.md`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setToastMessage("Download started!");
+    setTimeout(() => setToastMessage(null), 2000);
+  };
+
+  const handleExportPDF = () => {
+  if (!displayReport) return;
+  try {
+    exportReportPdf(displayReport, query);
+    setToastMessage("PDF downloaded!");
+  } catch (error) {
+    console.error("PDF export failed", error);
+    setToastMessage("PDF export failed. Check the console.");
+  }
+  setTimeout(() => setToastMessage(null), 2500);
+};
 
   const persistSession = useCallback((updates: Partial<ResearchSession>) => {
     if (!sessionId) return;
@@ -170,9 +206,17 @@ export function TaskExecutionView() {
     if (!rawQuery) return;
     const runKey = sessionId ?? rawQuery;
     if (startedSession.current === runKey) return;
+    
+    // If session already has thread_id, don't restart - let user click Approve/Resume
+    if (savedSession?.thread_id) {
+      setThreadId(savedSession.thread_id);
+      setAwaitingApproval(true);
+      return;
+    }
+    
     startedSession.current = runKey;
     startExecution(rawQuery);
-  }, [rawQuery, sessionId, startExecution]);
+  }, [rawQuery, sessionId, startExecution, savedSession]);
 
   const approveAndRun = async () => {
     if (!activeThreadId) return;
@@ -222,6 +266,11 @@ export function TaskExecutionView() {
 
   return (
     <div className="w-full max-w-6xl mt-4 relative">
+      {toastMessage && (
+        <div className="fixed bottom-6 right-6 z-50 rounded-lg bg-slate-800 border border-slate-600 px-4 py-2 text-sm text-slate-100 shadow-lg">
+          {toastMessage}
+        </div>
+      )}
       {/* Header */}
       <div className="flex items-center justify-between mb-6">
         <div className="flex flex-col gap-1">
@@ -393,11 +442,26 @@ export function TaskExecutionView() {
             <div className="p-4 border-t border-[#1e2330] flex items-center justify-between text-slate-500 text-xs">
               <span>{sessionFailed ? "Failed" : savedSession?.status === "completed" ? "Completed" : "Drafting..."}</span>
               <div className="flex gap-2">
-                <button className="flex items-center gap-1.5 px-3 py-1.5 rounded hover:bg-[#1A1F2C] hover:text-slate-300 transition-colors border border-transparent hover:border-[#212638]">
+                <button 
+                  onClick={handleCopy}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded hover:bg-[#1A1F2C] hover:text-slate-300 transition-colors border border-transparent hover:border-[#212638] disabled:opacity-50 disabled:cursor-not-allowed"
+                  disabled={!displayReport}
+                >
                   <Copy size={13} /> Copy MD
                 </button>
-                <button className="flex items-center gap-1.5 px-3 py-1.5 rounded bg-indigo-600 hover:bg-indigo-500 text-white transition-colors">
-                  <Download size={13} /> Export report
+                <button
+                  onClick={handleDownload}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded hover:bg-[#1A1F2C] hover:text-slate-300 transition-colors border border-transparent hover:border-[#212638] disabled:opacity-50 disabled:cursor-not-allowed"
+                  disabled={!displayReport}
+                >
+                  <Download size={13} /> .md
+                </button>
+                <button
+                  onClick={handleExportPDF}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded bg-indigo-600 hover:bg-indigo-500 text-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                  disabled={!displayReport}
+                >
+                  <Download size={13} /> Export PDF
                 </button>
               </div>
             </div>
