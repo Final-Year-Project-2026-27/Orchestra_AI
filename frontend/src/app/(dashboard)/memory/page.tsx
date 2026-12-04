@@ -1,12 +1,17 @@
 import { Database, HardDrive, Cpu } from "lucide-react";
+import { MemoryHistory } from "@/components/MemoryHistory";
 
 export default function MemoryPage() {
   return (
     <div className="animate-in fade-in slide-in-from-bottom-4 duration-500">
       <h1 className="text-3xl font-semibold mb-2 text-white">Memory & Tokens</h1>
       <p className="text-slate-400 mb-8 max-w-2xl">
-        Monitor your token consumption and long-term vector storage usage.
+        Your research history, exports, and storage usage.
       </p>
+
+      <div className="max-w-4xl mb-10">
+        <MemoryHistory />
+      </div>
 
       <div className="grid md:grid-cols-2 gap-8 mb-10 max-w-4xl">
         <div className="bg-[#10131E] border border-[#1e2330] rounded-xl p-6">
@@ -19,7 +24,7 @@ export default function MemoryPage() {
             <span className="text-slate-400 text-sm">/ 10M Limit</span>
           </div>
           <div className="w-full bg-[#1A1F2C] rounded-full h-2.5 mb-2">
-            <div className="bg-indigo-600 h-2.5 rounded-full" style={{ width: '78%' }}></div>
+            <div className="bg-indigo-600 h-2.5 rounded-full" style={{ width: "78%" }}></div>
           </div>
           <p className="text-xs text-slate-500">78% of your monthly allocation used.</p>
         </div>
@@ -34,7 +39,7 @@ export default function MemoryPage() {
             <span className="text-slate-400 text-sm">/ 5.0 GB</span>
           </div>
           <div className="w-full bg-[#1A1F2C] rounded-full h-2.5 mb-2">
-            <div className="bg-emerald-500 h-2.5 rounded-full" style={{ width: '24%' }}></div>
+            <div className="bg-emerald-500 h-2.5 rounded-full" style={{ width: "24%" }}></div>
           </div>
           <p className="text-xs text-slate-500">24% of vector storage capacity used.</p>
         </div>
@@ -52,7 +57,7 @@ export default function MemoryPage() {
             <p className="text-slate-400 text-sm">Advanced capabilities for orchestrating complex multi-agent architectures.</p>
           </div>
         </div>
-        
+
         <ul className="text-sm text-slate-300 space-y-2 mt-6">
           <li className="flex items-center gap-2">✓ 10M Tokens per month</li>
           <li className="flex items-center gap-2">✓ 5GB Vector Storage</li>
