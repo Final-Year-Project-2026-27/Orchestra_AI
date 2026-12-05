@@ -43,13 +43,63 @@ export type KnowledgeDocument = {
   created_at?: string;
 };
 
+// Sends an authenticated request. A brand-new account's first token can be
+// rejected for a moment, so on a 401 we wait 1s and retry once with a fresh token.
+async function authedFetch(path: string, init: RequestInit = {}): Promise<Response> {
+  const send = async (forceRefresh: boolean) => {
+    const token = await getFirebaseIdToken(forceRefresh);
+    return fetch(`${API_BASE_URL}${path}`, {
+      ...init,
+      cache: "no-store",
+      headers: { ...(init.headers ?? {}), Authorization: `Bearer ${token}` },
+    });
+  };
+
+  // Retry network failures ("Failed to fetch") up to 3 times, 800ms apart
+  const sendWithNetworkRetry = async (forceRefresh: boolean) => {
+    let lastError: unknown;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        return await send(forceRefresh);
+      } catch (error) {
+        if (!(error instanceof TypeError)) throw error; // not a network error
+        lastError = error;
+        await new Promise((resolve) => setTimeout(resolve, 800));
+      }
+    }
+    throw lastError;
+  };
+
+  let response = await sendWithNetworkRetry(false);
+  if (response.status === 401) {
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    response = await sendWithNetworkRetry(true);
+  }
+  return response;
+}
+
 async function getJson<T>(path: string): Promise<T> {
-  const token = await getFirebaseIdToken();
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    cache: "no-store",
-    headers: { Authorization: `Bearer ${token}` },
-  });
+  const response = await authedFetch(path);
   if (!response.ok) throw new Error(`Request failed: ${response.status}`);
+  return (await response.json()) as T;
+}
+
+async function sendJson<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const response = await authedFetch(path, {
+    method,
+    headers: body ? { "Content-Type": "application/json" } : {},
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (!response.ok) {
+    let detail = "";
+    try {
+      const parsed = await response.json();
+      detail = typeof parsed.detail === "string" ? parsed.detail : "";
+    } catch {
+      detail = "";
+    }
+    throw new Error(detail || `Request failed: ${response.status}`);
+  }
   return (await response.json()) as T;
 }
 
@@ -84,7 +134,7 @@ export function formatRelativeTime(value?: string | null): string {
   if (days < 30) return `${days} days ago`;
   return new Date(time).toLocaleDateString();
 }
-  
+
 // ---------- Server-side runs (Supabase) ----------
 export type RunStatus =
   | "planning"
@@ -119,10 +169,14 @@ export type RunSummary = {
   finished_at: string | null;
 };
 
+export type UnverifiedClaim = { claim: string; reason: string };
+
 export type Run = RunSummary & {
   plan: string[];
   report: string | null;
   steps: RunStep[];
+  unverified_claims: UnverifiedClaim[];
+  groundedness_ok: boolean | null;
 };
 
 export const TOTAL_STAGES = 7;
@@ -160,30 +214,6 @@ export function describeRun(run: RunSummary): string {
   }
 }
 
-async function sendJson<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const token = await getFirebaseIdToken();
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    method,
-    cache: "no-store",
-    headers: {
-      Authorization: `Bearer ${token}`,
-      ...(body ? { "Content-Type": "application/json" } : {}),
-    },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  if (!response.ok) {
-    let detail = "";
-    try {
-      const parsed = await response.json();
-      detail = typeof parsed.detail === "string" ? parsed.detail : "";
-    } catch {
-      detail = "";
-    }
-    throw new Error(detail || `Request failed: ${response.status}`);
-  }
-  return (await response.json()) as T;
-}
-
 export const createRun = (query: string, documentIds: string[] = []) =>
   sendJson<Run>("POST", "/api/runs", { query, document_ids: documentIds });
 
@@ -205,7 +235,8 @@ export type ExportRecord = {
   created_at: string;
 };
 
-export const deleteRun = (id: string) => sendJson<{ deleted: string }>("DELETE", `/api/runs/${id}`);
+export const deleteRun = (id: string) =>
+  sendJson<{ deleted: string }>("DELETE", `/api/runs/${id}`);
 
 export const recordExport = (runId: string, kind: "pdf" | "md", fileName: string) =>
   sendJson<{ ok: boolean }>("POST", "/api/exports", { run_id: runId, kind, file_name: fileName });
@@ -214,3 +245,6 @@ export async function fetchExports(): Promise<ExportRecord[]> {
   const data = await sendJson<{ exports: ExportRecord[] }>("GET", "/api/exports");
   return data.exports;
 }
+
+export const saveReport = (id: string, report: string) =>
+  sendJson<{ saved: boolean }>("PATCH", `/api/runs/${id}/report`, { report });

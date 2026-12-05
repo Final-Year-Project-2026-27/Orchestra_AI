@@ -47,3 +47,14 @@ async def get_run(run_id: uuid.UUID, user: dict = Depends(require_firebase_user)
     if run is None:
         raise HTTPException(status_code=404, detail="Run not found.")
     return run
+
+class ReportUpdate(BaseModel):
+    report: str = Field(min_length=1, max_length=200000)
+
+
+@router.patch("/{run_id}/report")
+async def update_report(run_id: uuid.UUID, body: ReportUpdate, user: dict = Depends(require_firebase_user)):
+    ok = await asyncio.to_thread(store.update_report, str(run_id), user["uid"], body.report)
+    if not ok:
+        raise HTTPException(status_code=404, detail="Completed run not found.")
+    return {"saved": True}

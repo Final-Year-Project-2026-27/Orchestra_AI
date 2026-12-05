@@ -10,3 +10,5 @@ class AgentState(TypedDict):
     final_report: str
     flagged_report: str
     has_unverified_claims: bool
+    unverified_claims: list
+    groundedness_ok: bool

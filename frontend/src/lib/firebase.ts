@@ -30,11 +30,11 @@ export function getFirebaseAuth() {
   return getAuth(app);
 }
 
-export async function getFirebaseIdToken() {
+export async function getFirebaseIdToken(forceRefresh = false) {
   const user = getFirebaseAuth().currentUser;
   if (!user) {
     throw new Error("You must be signed in to access this resource.");
   }
 
-  return user.getIdToken();
+  return user.getIdToken(forceRefresh);
 }

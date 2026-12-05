@@ -51,19 +51,36 @@ def build_step(node: str, out: dict) -> dict | None:
                 if has else "No direct contradictions found between verified facts."
             ),
         }
+
     if node == "groundedness_checker":
-        warn = out.get("has_unverified_claims", False)
+        claims = out.get("unverified_claims", [])
+        if not out.get("groundedness_ok", True):
+            return {
+                "status": "warning",
+                "title": "Checking groundedness",
+                "role": "GROUNDEDNESS-CHECKER",
+                "tag": "Check Incomplete",
+                "tag_type": "warning",
+                "description": "The groundedness check could not finish, so this report is NOT verified. Treat every claim with care.",
+            }
+        if claims:
+            return {
+                "status": "warning",
+                "title": "Checking groundedness",
+                "role": "GROUNDEDNESS-CHECKER",
+                "tag": f"{len(claims)} Unverified Claim(s)",
+                "tag_type": "warning",
+                "description": "Flagged in the report: " + " | ".join(c["reason"] for c in claims[:5]),
+            }
         return {
-            "status": "warning" if warn else "success",
+            "status": "success",
             "title": "Checking groundedness",
             "role": "GROUNDEDNESS-CHECKER",
-            "tag": "Unverified Claims Found" if warn else "All Claims Verified",
-            "tag_type": "warning" if warn else "success",
-            "description": (
-                "Some claims in the report could not be traced to a verified source, flagged inline."
-                if warn else "Every claim in the report traces back to a verified source."
-            ),
+            "tag": "All Claims Verified",
+            "tag_type": "success",
+            "description": "Every claim in the report traces back to a verified fact.",
         }
+
     info = NODE_DISPLAY.get(node)
     if info:
         return {
@@ -131,6 +148,8 @@ async def run_rest(run_id: str) -> None:
             report = final.get("flagged_report") or final.get("final_report", "")
         await _db(
             store.update_run, run_id, status="completed", report=report,
+            unverified_claims=(final or {}).get("unverified_claims", []),
+            groundedness_ok=(final or {}).get("groundedness_ok"),
             current_stage="done", stage_index=len(STAGES), finished_at=_now(),
         )
     except Exception as e:
