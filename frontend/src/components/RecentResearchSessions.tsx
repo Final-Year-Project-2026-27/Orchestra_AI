@@ -1,33 +1,55 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
-import { formatRelativeTime } from "@/lib/api";
-import {
-  getResearchSessionsSnapshot,
-  getServerResearchSessionsSnapshot,
-  subscribeToResearchSessions,
-} from "@/lib/research-sessions";
+import { describeRun, fetchRuns, formatRelativeTime, type RunSummary } from "@/lib/api";
 
 const STATUS_STYLES: Record<string, string> = {
   completed: "border-emerald-500/25 bg-emerald-500/10 text-emerald-400",
   running: "border-indigo-500/25 bg-indigo-500/10 text-indigo-300",
+  planning: "border-indigo-500/25 bg-indigo-500/10 text-indigo-300",
+  awaiting_approval: "border-amber-500/25 bg-amber-500/10 text-amber-300",
   failed: "border-rose-500/25 bg-rose-500/10 text-rose-400",
+  interrupted: "border-rose-500/25 bg-rose-500/10 text-rose-400",
 };
+const ACTIVE = ["planning", "awaiting_approval", "running"];
 
 export function RecentResearchSessions({
   showAgentsLink = false,
 }: {
   showAgentsLink?: boolean;
 }) {
-  const snapshot = useSyncExternalStore(
-    subscribeToResearchSessions,
-    getResearchSessionsSnapshot,
-    getServerResearchSessionsSnapshot,
-  );
-  const sessions = snapshot.sessions.slice(0, 5);
-  const error = snapshot.error;
+  const [runs, setRuns] = useState<RunSummary[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const tick = async () => {
+      let next = 3000;
+      try {
+        const data = await fetchRuns(30);
+        if (!active) return;
+        setRuns(data);
+        setError(null);
+        if (!data.some((r) => ACTIVE.includes(r.status))) next = 15000;
+      } catch (e) {
+        if (!active) return;
+        console.error("Could not load research sessions", e);
+        setError("Research sessions could not be loaded.");
+        next = 6000;
+      }
+      timer = setTimeout(tick, next);
+    };
+    tick();
+    return () => {
+      active = false;
+      if (timer) clearTimeout(timer);
+    };
+  }, []);
+
+  const sessions = (runs ?? []).slice(0, 5);
 
   return (
     <section className="w-full rounded-xl border border-[#1e2330] bg-[#10131E]">
@@ -46,7 +68,9 @@ export function RecentResearchSessions({
       <div className="divide-y divide-[#1e2330]">
         {error && <p role="alert" className="px-5 py-6 text-center text-sm text-rose-400">{error}</p>}
 
-        {!error && sessions.length === 0 && (
+        {!error && runs === null && <p className="px-5 py-10 text-center text-sm text-slate-500">Loading...</p>}
+
+        {!error && runs !== null && sessions.length === 0 && (
           <p className="px-5 py-10 text-center text-sm text-slate-500">
             No research sessions yet. Run a query to see it here.
           </p>
@@ -56,7 +80,7 @@ export function RecentResearchSessions({
           sessions.map((session) => (
             <Link
               key={session.id}
-              href={`/workflows?session=${encodeURIComponent(session.id)}`}
+              href={`/workflows?run=${encodeURIComponent(session.id)}`}
               className="flex items-center gap-4 px-5 py-4 transition-colors hover:bg-[#131622]"
             >
               <div className="min-w-0 flex-1">
@@ -68,19 +92,10 @@ export function RecentResearchSessions({
                       "border-slate-600 bg-slate-700/40 text-slate-300"
                     }`}
                   >
-                    {session.status === "completed"
-                      ? "Completed"
-                      : session.status === "failed"
-                        ? "Failed"
-                        : session.status === "running"
-                          ? "Running"
-                          : session.status.replaceAll("_", " ")}
+                    {describeRun(session)}
                   </span>
                   <span aria-hidden="true">·</span>
-                  <time
-                    dateTime={session.created_at}
-                    title={session.created_at ? new Date(session.created_at).toLocaleString() : undefined}
-                  >
+                  <time dateTime={session.created_at} title={new Date(session.created_at).toLocaleString()}>
                     {formatRelativeTime(session.created_at)}
                   </time>
                 </div>

@@ -2,7 +2,7 @@
 import { useState, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { Play, Upload, X } from "lucide-react";
-import { saveResearchSession } from "@/lib/research-sessions";
+import { createRun } from "@/lib/api";
 import { getFirebaseIdToken } from "@/lib/firebase";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000";
@@ -100,30 +100,17 @@ export function CommandInput() {
         documentId = data.document_id;
       }
 
-      const sessionId = crypto.randomUUID();
-      const timestamp = new Date().toISOString();
-      saveResearchSession({
-        id: sessionId,
-        query: submittedQuery,
-        status: "running",
-        plan: [],
-        steps: [],
-        thread_id: undefined,
-        document_id: documentId,
-        created_at: timestamp,
-        updated_at: timestamp,
-      });
+      // Create the run on the server. The backend starts the planner itself.
+      const run = await createRun(submittedQuery, documentId ? [documentId] : []);
 
       setUploadedFile(null);
       if (fileInputRef.current) {
         fileInputRef.current.value = "";
       }
-      router.push(
-        `/workflows?q=${encodeURIComponent(submittedQuery)}&session=${encodeURIComponent(sessionId)}`,
-      );
+      router.push(`/workflows?run=${encodeURIComponent(run.id)}`);
     } catch (err) {
       console.error("Run failed:", err);
-      setError("Something went wrong. Please try again.");
+      setError(err instanceof Error ? err.message : "Something went wrong. Please try again.");
     } finally {
       setIsSubmitting(false);
     }
@@ -197,7 +184,7 @@ export function CommandInput() {
           disabled={isSubmitting}
           className="shrink-0 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 disabled:cursor-not-allowed text-white text-sm font-medium px-4 py-2 rounded-lg flex items-center gap-2 transition-colors"
         >
-          {isSubmitting ? "Uploading..." : "Run Orchestration"}
+          {isSubmitting ? "Starting..." : "Run Orchestration"}
           {!isSubmitting && <Play size={14} fill="currentColor" />}
         </button>
       </div>
