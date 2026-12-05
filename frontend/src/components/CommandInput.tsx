@@ -2,7 +2,7 @@
 import { useState, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { Play, Upload, X } from "lucide-react";
-import { createRun } from "@/lib/api";
+import { saveResearchSession } from "@/lib/research-sessions";
 import { getFirebaseIdToken } from "@/lib/firebase";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000";
@@ -118,16 +118,12 @@ export function CommandInput() {
       if (fileInputRef.current) {
         fileInputRef.current.value = "";
       }
-      const run = await createRun(submittedQuery, documentId ? [documentId] : []);
-
-      setUploadedFile(null);
-      if (fileInputRef.current) {
-        fileInputRef.current.value = "";
-      }
-      router.push(`/workflows?run=${encodeURIComponent(run.id)}`);
+      router.push(
+        `/workflows?q=${encodeURIComponent(submittedQuery)}&session=${encodeURIComponent(sessionId)}`,
+      );
     } catch (err) {
       console.error("Run failed:", err);
-      setError(err instanceof Error ? err.message : "Something went wrong. Please try again.");
+      setError("Something went wrong. Please try again.");
     } finally {
       setIsSubmitting(false);
     }
