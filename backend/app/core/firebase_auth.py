@@ -71,7 +71,8 @@ def require_firebase_user(
 
     app = _get_firebase_app()
     try:
-        return auth.verify_id_token(credentials_header.credentials, app=app)
+        return auth.verify_id_token(
+            credentials_header.credentials, app=app, clock_skew_seconds=30)
     except auth.InvalidIdTokenError as error:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
