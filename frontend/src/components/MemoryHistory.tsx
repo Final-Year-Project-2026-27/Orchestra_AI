@@ -22,7 +22,15 @@ export function MemoryHistory() {
       setError(null);
     } catch (err) {
       console.error("Could not load history", err);
-      setError("History could not be loaded.");
+      setTimeout(() => {
+        fetchRuns(3650)
+          .then(async (r) => {
+            setRuns(r);
+            setExportsList(await fetchExports());
+            setError(null);
+          })
+          .catch(() => setError("History could not be loaded."));
+      }, 2500);
     }
   }, []);
 
