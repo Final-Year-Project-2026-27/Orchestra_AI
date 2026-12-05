@@ -1,5 +1,8 @@
 import { getFirebaseIdToken } from "@/lib/firebase";
 
+export const updateRunPlan = (id: string, plan: string[]) =>
+  sendJson<{ id: string; plan: string[] }>("PATCH", `/api/runs/${id}/plan`, { plan });
+
 export const API_BASE_URL = (
   process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000"
 ).replace(/\/$/, "");

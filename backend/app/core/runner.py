@@ -125,6 +125,9 @@ async def run_rest(run_id: str) -> None:
         snapshot = await graph.aget_state(config)
         if not snapshot.next:
             raise RuntimeError("This session is no longer available. Please start a new run.")
+        plan = await _db(store.get_plan, run_id)
+        if plan:
+            await graph.aupdate_state(config, {"plan": plan})
 
         async for update in graph.astream(None, config=config, stream_mode="updates"):
             for node, out in update.items():

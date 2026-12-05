@@ -121,3 +121,20 @@ def update_report(run_id: str, user_id: str, report: str) -> bool:
         .execute()
     )
     return bool(res.data)
+
+def update_plan(run_id: str, user_id: str, plan: list[str]) -> bool:
+    """Only allowed while the run is waiting for approval."""
+    res = (
+        get_db().table("runs")
+        .update({"plan": plan, "updated_at": _now()})
+        .eq("id", run_id)
+        .eq("user_id", user_id)
+        .eq("status", "awaiting_approval")
+        .execute()
+    )
+    return bool(res.data)
+
+
+def get_plan(run_id: str) -> list[str]:
+    res = get_db().table("runs").select("plan").eq("id", run_id).limit(1).execute()
+    return (res.data[0].get("plan") or []) if res.data else []

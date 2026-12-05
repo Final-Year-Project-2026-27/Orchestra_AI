@@ -9,6 +9,7 @@ import {
   fetchRun,
   recordExport,
   TOTAL_STAGES,
+  updateRunPlan,
   type Run,
 } from "@/lib/api";
 import { exportReportPdf, pdfFileName } from "@/lib/exportPdf";
@@ -23,6 +24,9 @@ export function TaskExecutionView() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [approving, setApproving] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState<string[]>([]);
+  const [saving, setSaving] = useState(false);
 
   // Read the run from the server. The page runs nothing itself.
   useEffect(() => {
@@ -60,13 +64,45 @@ export function TaskExecutionView() {
     setTimeout(() => setToast(null), 2200);
   }, []);
 
+  const startEdit = () => {
+    if (!run) return;
+    setDraft(run.plan.length ? [...run.plan] : [""]);
+    setActionError(null);
+    setEditing(true);
+  };
+
+  const savePlan = async (): Promise<boolean> => {
+    if (!run) return false;
+    const cleaned = draft.map((s) => s.trim()).filter(Boolean);
+    if (cleaned.length === 0) {
+      setActionError("The plan needs at least one step.");
+      return false;
+    }
+    setSaving(true);
+    setActionError(null);
+    try {
+      const res = await updateRunPlan(run.id, cleaned);
+      setRun((prev) => (prev ? { ...prev, plan: res.plan } : prev));
+      setEditing(false);
+      return true;
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : "Could not save the plan.");
+      return false;
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const handleApprove = async () => {
     if (!run || approving) return;
+    if (editing && !(await savePlan())) return;
     setApproving(true);
     setActionError(null);
     try {
       await approveRun(run.id);
-      setRun({ ...run, status: "running", current_stage: "researcher", stage_index: 2 });
+      setRun((prev) =>
+        prev ? { ...prev, status: "running", current_stage: "researcher", stage_index: 2 } : prev,
+      );
     } catch (error) {
       setActionError(error instanceof Error ? error.message : "Could not approve this run.");
     } finally {
@@ -188,7 +224,38 @@ export function TaskExecutionView() {
               </span>
             </div>
 
-            {run.plan.length === 0 ? (
+            {editing ? (
+              <div className="space-y-2 mb-4">
+                {draft.map((step, idx) => (
+                  <div key={idx} className="flex items-start gap-2">
+                    <span className="text-xs text-slate-500 pt-2 w-5 shrink-0">{idx + 1}.</span>
+                    <textarea
+                      rows={2}
+                      value={step}
+                      onChange={(e) =>
+                        setDraft((d) => d.map((s, i) => (i === idx ? e.target.value : s)))
+                      }
+                      className="flex-1 rounded bg-[#0A0D15] border border-[#212638] px-2 py-1.5 text-sm text-slate-200 focus:outline-none focus:border-indigo-500"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setDraft((d) => d.filter((_, i) => i !== idx))}
+                      className="text-slate-500 hover:text-rose-400 px-1 pt-1.5"
+                      aria-label="Remove step"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => setDraft((d) => [...d, ""])}
+                  className="text-xs text-indigo-400 hover:text-indigo-300"
+                >
+                  + Add step
+                </button>
+              </div>
+            ) : run.plan.length === 0 ? (
               <p className="text-sm text-slate-500 italic">Waiting for agents to draft plan...</p>
             ) : (
               <ol className="list-decimal list-inside text-sm text-slate-400 space-y-2 mb-4">
@@ -198,15 +265,43 @@ export function TaskExecutionView() {
               </ol>
             )}
 
-            {/* Approve exists only while the SERVER says the run is waiting */}
+            {/* Edit and Approve exist only while the SERVER says the run is waiting */}
             {run.status === "awaiting_approval" && (
-              <button
-                onClick={handleApprove}
-                disabled={approving}
-                className="px-3 py-1.5 rounded bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 text-white text-xs font-medium transition-colors"
-              >
-                {approving ? "Approving..." : "Approve & Run"}
-              </button>
+              <div className="flex flex-wrap gap-2">
+                {editing ? (
+                  <>
+                    <button
+                      onClick={savePlan}
+                      disabled={saving}
+                      className="px-3 py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white text-xs font-medium"
+                    >
+                      {saving ? "Saving..." : "Save changes"}
+                    </button>
+                    <button
+                      onClick={() => setEditing(false)}
+                      disabled={saving}
+                      className="px-3 py-1.5 rounded border border-[#2A3143] text-slate-300 hover:bg-[#1A1F2C] text-xs font-medium"
+                    >
+                      Cancel
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    onClick={startEdit}
+                    disabled={run.plan.length === 0}
+                    className="px-3 py-1.5 rounded border border-[#2A3143] text-slate-300 hover:bg-[#1A1F2C] disabled:opacity-50 text-xs font-medium"
+                  >
+                    Edit plan
+                  </button>
+                )}
+                <button
+                  onClick={handleApprove}
+                  disabled={approving || saving}
+                  className="px-3 py-1.5 rounded bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 text-white text-xs font-medium transition-colors"
+                >
+                  {approving ? "Approving..." : "Approve & Run"}
+                </button>
+              </div>
             )}
           </div>
 
@@ -257,7 +352,7 @@ export function TaskExecutionView() {
               )}
             </div>
 
-            <ReportView run={run} onSaved={(text) => setRun({ ...run, report: text })} />
+            <ReportView run={run} onSaved={(text) => setRun((prev) => (prev ? { ...prev, report: text } : prev))} />
 
             <div className="p-4 border-t border-[#1e2330] flex items-center justify-between text-slate-500 text-xs">
               <span>{describeRun(run)}</span>

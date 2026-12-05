@@ -14,6 +14,9 @@ class RunCreate(BaseModel):
     query: str = Field(min_length=1, max_length=1000)
     document_ids: list[str] = []
 
+class PlanUpdate(BaseModel):
+    plan: list[str] = Field(min_length=1, max_length=15)
+
 
 @router.post("")
 async def create_run(body: RunCreate, user: dict = Depends(require_firebase_user)):
@@ -33,6 +36,16 @@ async def approve_run(run_id: uuid.UUID, user: dict = Depends(require_firebase_u
         raise HTTPException(status_code=409, detail="This run is not waiting for approval.")
     spawn(run_rest(rid))
     return {"id": rid, "status": "running"}
+
+@router.patch("/{run_id}/plan")
+async def update_plan(run_id: uuid.UUID, body: PlanUpdate, user: dict = Depends(require_firebase_user)):
+    plan = [s.strip() for s in body.plan if s.strip()]
+    if not plan:
+        raise HTTPException(status_code=422, detail="The plan needs at least one step.")
+    ok = await asyncio.to_thread(store.update_plan, str(run_id), user["uid"], plan)
+    if not ok:
+        raise HTTPException(status_code=409, detail="This plan can no longer be edited.")
+    return {"id": str(run_id), "plan": plan}
 
 
 @router.get("")
