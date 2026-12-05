@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { FileText, Copy, Download } from "lucide-react";
+import { ReportView } from "@/components/ReportView";
 import {
   approveRun,
   describeRun,
@@ -18,6 +19,7 @@ export function TaskExecutionView() {
   const runId = useSearchParams().get("run");
   const [run, setRun] = useState<Run | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [failures, setFailures] = useState(0);
   const [actionError, setActionError] = useState<string | null>(null);
   const [approving, setApproving] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -35,11 +37,13 @@ export function TaskExecutionView() {
         if (!active) return;
         setRun(data);
         setLoadError(null);
+        setFailures(0);
         if (!ACTIVE.includes(data.status)) return; // finished: stop polling
       } catch (error) {
         if (!active) return;
         setLoadError(error instanceof Error ? error.message : "Could not load this run.");
-        next = 4000;
+        setFailures((f) => f + 1);
+        next = 3000;
       }
       timer = setTimeout(tick, next);
     };
@@ -80,13 +84,13 @@ export function TaskExecutionView() {
 
   const handleDownload = () => {
     if (!report || !run) return;
+    const mdName = `${run.query.replace(/[^a-z0-9]+/gi, "-").toLowerCase().slice(0, 60) || "report"}.md`;
     const blob = new Blob([report], { type: "text/markdown" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `${run.query.replace(/[^a-z0-9]+/gi, "-").toLowerCase().slice(0, 60) || "report"}.md`;
+    a.download = mdName;
     a.click();
-    const mdName = `${run.query.replace(/[^a-z0-9]+/gi, "-").toLowerCase().slice(0, 60) || "report"}.md`;
     recordExport(run.id, "md", mdName).catch((e) => console.error("Could not log export", e));
     URL.revokeObjectURL(url);
     showToast("Download started!");
@@ -96,7 +100,9 @@ export function TaskExecutionView() {
     if (!report || !run) return;
     try {
       exportReportPdf(report, run.query);
-      recordExport(run.id, "pdf", pdfFileName(run.query)).catch((e) => console.error("Could not log export", e));
+      recordExport(run.id, "pdf", pdfFileName(run.query)).catch((e) =>
+        console.error("Could not log export", e),
+      );
       showToast("PDF downloaded!");
     } catch (error) {
       console.error("PDF export failed", error);
@@ -112,9 +118,10 @@ export function TaskExecutionView() {
     );
   }
   if (!run) {
+    const showError = failures >= 4;
     return (
-      <p className={`text-sm ${loadError ? "text-rose-400" : "text-slate-500"}`}>
-        {loadError ?? "Loading run..."}
+      <p className={`text-sm ${showError ? "text-rose-400" : "text-slate-500"}`}>
+        {showError ? (loadError ?? "Could not load this run.") : "Loading run..."}
       </p>
     );
   }
@@ -165,7 +172,7 @@ export function TaskExecutionView() {
           {run.error}
         </p>
       )}
-      {(actionError || loadError) && (
+      {(actionError || (loadError && failures >= 4)) && (
         <p role="alert" className="mb-5 rounded-lg border border-amber-500/25 bg-amber-500/10 px-4 py-3 text-sm text-amber-300">
           {actionError ?? loadError}
         </p>
@@ -250,17 +257,7 @@ export function TaskExecutionView() {
               )}
             </div>
 
-            <div className="p-5 flex-1 overflow-y-auto whitespace-pre-wrap text-sm text-slate-300 leading-relaxed font-mono">
-              {report ? (
-                report
-              ) : (
-                <div className="flex items-center justify-center h-full text-slate-600">
-                  {run.status === "failed" || run.status === "interrupted"
-                    ? "The report could not be completed."
-                    : "Report generation in progress..."}
-                </div>
-              )}
-            </div>
+            <ReportView run={run} onSaved={(text) => setRun({ ...run, report: text })} />
 
             <div className="p-4 border-t border-[#1e2330] flex items-center justify-between text-slate-500 text-xs">
               <span>{describeRun(run)}</span>

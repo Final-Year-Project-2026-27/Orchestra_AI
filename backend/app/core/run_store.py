@@ -112,3 +112,12 @@ def list_exports(user_id: str) -> list[dict]:
         .execute()
     )
     return res.data
+
+def update_report(run_id: str, user_id: str, report: str) -> bool:
+    res = (
+        get_db().table("runs")
+        .update({"report": report, "updated_at": _now()})
+        .eq("id", run_id).eq("user_id", user_id).eq("status", "completed")
+        .execute()
+    )
+    return bool(res.data)

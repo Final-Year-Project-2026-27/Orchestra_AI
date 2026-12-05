@@ -80,7 +80,9 @@ export default function LoginPage() {
         router.replace("/overview");
       }
     } catch (error) {
-      console.error("Firebase authentication failed", error);
+      if (!(error instanceof FirebaseError) || error.code !== "auth/invalid-credential") {
+        console.error("Firebase authentication failed", error);
+      }
       setErrorMessage(getAuthErrorMessage(error));
     } finally {
       setIsSubmitting(false);
