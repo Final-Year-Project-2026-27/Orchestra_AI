@@ -2,8 +2,11 @@
 import { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { FileText, Copy, Download } from "lucide-react";
+import { ReportView } from "@/components/ReportView";
+import { PlanEditor } from "@/components/PlanEditor";
 import {
   approveRun,
+  type ChecksConfig,
   describeRun,
   fetchRun,
   recordExport,
@@ -18,6 +21,7 @@ export function TaskExecutionView() {
   const runId = useSearchParams().get("run");
   const [run, setRun] = useState<Run | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [failures, setFailures] = useState(0);
   const [actionError, setActionError] = useState<string | null>(null);
   const [approving, setApproving] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -35,11 +39,13 @@ export function TaskExecutionView() {
         if (!active) return;
         setRun(data);
         setLoadError(null);
+        setFailures(0);
         if (!ACTIVE.includes(data.status)) return; // finished: stop polling
       } catch (error) {
         if (!active) return;
         setLoadError(error instanceof Error ? error.message : "Could not load this run.");
-        next = 4000;
+        setFailures((f) => f + 1);
+        next = 3000;
       }
       timer = setTimeout(tick, next);
     };
@@ -56,13 +62,19 @@ export function TaskExecutionView() {
     setTimeout(() => setToast(null), 2200);
   }, []);
 
-  const handleApprove = async () => {
+  const handleApprove = async (options: { plan?: string[]; checks: ChecksConfig }) => {
     if (!run || approving) return;
     setApproving(true);
     setActionError(null);
     try {
-      await approveRun(run.id);
-      setRun({ ...run, status: "running", current_stage: "researcher", stage_index: 2 });
+      await approveRun(run.id, options);
+      setRun({
+        ...run,
+        plan: options.plan ?? run.plan,
+        status: "running",
+        current_stage: "researcher",
+        stage_index: 2,
+      });
     } catch (error) {
       setActionError(error instanceof Error ? error.message : "Could not approve this run.");
     } finally {
@@ -80,13 +92,13 @@ export function TaskExecutionView() {
 
   const handleDownload = () => {
     if (!report || !run) return;
+    const mdName = `${run.query.replace(/[^a-z0-9]+/gi, "-").toLowerCase().slice(0, 60) || "report"}.md`;
     const blob = new Blob([report], { type: "text/markdown" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `${run.query.replace(/[^a-z0-9]+/gi, "-").toLowerCase().slice(0, 60) || "report"}.md`;
+    a.download = mdName;
     a.click();
-    const mdName = `${run.query.replace(/[^a-z0-9]+/gi, "-").toLowerCase().slice(0, 60) || "report"}.md`;
     recordExport(run.id, "md", mdName).catch((e) => console.error("Could not log export", e));
     URL.revokeObjectURL(url);
     showToast("Download started!");
@@ -96,7 +108,9 @@ export function TaskExecutionView() {
     if (!report || !run) return;
     try {
       exportReportPdf(report, run.query);
-      recordExport(run.id, "pdf", pdfFileName(run.query)).catch((e) => console.error("Could not log export", e));
+      recordExport(run.id, "pdf", pdfFileName(run.query)).catch((e) =>
+        console.error("Could not log export", e),
+      );
       showToast("PDF downloaded!");
     } catch (error) {
       console.error("PDF export failed", error);
@@ -112,9 +126,10 @@ export function TaskExecutionView() {
     );
   }
   if (!run) {
+    const showError = failures >= 4;
     return (
-      <p className={`text-sm ${loadError ? "text-rose-400" : "text-slate-500"}`}>
-        {loadError ?? "Loading run..."}
+      <p className={`text-sm ${showError ? "text-rose-400" : "text-slate-500"}`}>
+        {showError ? (loadError ?? "Could not load this run.") : "Loading run..."}
       </p>
     );
   }
@@ -165,7 +180,7 @@ export function TaskExecutionView() {
           {run.error}
         </p>
       )}
-      {(actionError || loadError) && (
+      {(actionError || (loadError && failures >= 4)) && (
         <p role="alert" className="mb-5 rounded-lg border border-amber-500/25 bg-amber-500/10 px-4 py-3 text-sm text-amber-300">
           {actionError ?? loadError}
         </p>
@@ -181,25 +196,17 @@ export function TaskExecutionView() {
               </span>
             </div>
 
-            {run.plan.length === 0 ? (
+            {/* Edit + approve exist only while the SERVER says the run is waiting */}
+            {run.status === "awaiting_approval" ? (
+              <PlanEditor plan={run.plan} approving={approving} onApprove={handleApprove} />
+            ) : run.plan.length === 0 ? (
               <p className="text-sm text-slate-500 italic">Waiting for agents to draft plan...</p>
             ) : (
-              <ol className="list-decimal list-inside text-sm text-slate-400 space-y-2 mb-4">
+              <ol className="list-decimal list-inside text-sm text-slate-400 space-y-2">
                 {run.plan.map((item, idx) => (
                   <li key={idx}>{item}</li>
                 ))}
               </ol>
-            )}
-
-            {/* Approve exists only while the SERVER says the run is waiting */}
-            {run.status === "awaiting_approval" && (
-              <button
-                onClick={handleApprove}
-                disabled={approving}
-                className="px-3 py-1.5 rounded bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 text-white text-xs font-medium transition-colors"
-              >
-                {approving ? "Approving..." : "Approve & Run"}
-              </button>
             )}
           </div>
 
@@ -243,6 +250,11 @@ export function TaskExecutionView() {
                 <FileText size={16} className="text-indigo-400" />
                 <span className="text-sm font-medium text-slate-200">output.md</span>
               </div>
+              {run.steps.some((s) => s.tag === "Skipped" && s.role === "GROUNDEDNESS-CHECKER") && (
+                <span className="text-[10px] font-bold text-slate-300 bg-slate-700/40 px-2 py-0.5 rounded border border-slate-600">
+                  Groundedness check skipped: report not verified
+                </span>
+              )}
               {run.steps.some((s) => s.status === "warning" && s.role === "GROUNDEDNESS-CHECKER") && (
                 <span className="text-[10px] font-bold text-amber-500 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/20">
                   Unverified citations present
@@ -250,17 +262,7 @@ export function TaskExecutionView() {
               )}
             </div>
 
-            <div className="p-5 flex-1 overflow-y-auto whitespace-pre-wrap text-sm text-slate-300 leading-relaxed font-mono">
-              {report ? (
-                report
-              ) : (
-                <div className="flex items-center justify-center h-full text-slate-600">
-                  {run.status === "failed" || run.status === "interrupted"
-                    ? "The report could not be completed."
-                    : "Report generation in progress..."}
-                </div>
-              )}
-            </div>
+            <ReportView run={run} onSaved={(text) => setRun({ ...run, report: text })} />
 
             <div className="p-4 border-t border-[#1e2330] flex items-center justify-between text-slate-500 text-xs">
               <span>{describeRun(run)}</span>
@@ -312,14 +314,17 @@ function TraceStep({
   description: string;
   tagType?: "success" | "warning" | "neutral";
 }) {
-  const ring =
-    status === "success"
+  const skipped = tag === "Skipped";
+  const ring = skipped
+    ? "bg-slate-700/40 border-slate-500"
+    : status === "success"
       ? "bg-emerald-600/20 border-emerald-500 shadow-[0_0_10px_rgba(16,185,129,0.3)]"
       : status === "warning"
         ? "bg-amber-500/20 border-amber-500 shadow-[0_0_10px_rgba(245,158,11,0.3)]"
         : "bg-slate-700/50 border-slate-500";
-  const core =
-    status === "success" ? "bg-emerald-400" : status === "warning" ? "bg-amber-400" : "bg-slate-400 animate-pulse";
+  const core = skipped
+    ? "bg-slate-500"
+    : status === "success" ? "bg-emerald-400" : status === "warning" ? "bg-amber-400" : "bg-slate-400 animate-pulse";
   const tagStyle =
     tagType === "success"
       ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/20"
