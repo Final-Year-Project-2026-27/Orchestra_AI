@@ -1,11 +1,13 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { FileText, Copy, Download } from "lucide-react";
+import { FileText, Copy, Download, Check, RefreshCw, Hourglass } from "lucide-react";
+import { PageHero } from "@/components/PageHero";
 import { ReportView } from "@/components/ReportView";
 import {
   approveRun,
   describeRun,
+  stageLabel,
   fetchRun,
   recordExport,
   TOTAL_STAGES,
@@ -15,6 +17,27 @@ import {
 import { exportReportPdf, pdfFileName } from "@/lib/exportPdf";
 
 const ACTIVE = ["planning", "awaiting_approval", "running"];
+const STAGE_ORDER = [
+  "planner",
+  "researcher",
+  "fact_checker",
+  "contradiction_checker",
+  "summarizer",
+  "writer",
+  "groundedness_checker",
+];
+
+export function WorkflowHero({ children, aside }: { children?: React.ReactNode; aside?: React.ReactNode }) {
+  return (
+    <PageHero
+      title="Live Workflow Trace"
+      subtitle="Monitor real-time agent coordination, step-by-step logic, and fact-checking processes."
+      aside={aside}
+    >
+      {children}
+    </PageHero>
+  );
+}
 
 export function TaskExecutionView() {
   const runId = useSearchParams().get("run");
@@ -148,99 +171,136 @@ export function TaskExecutionView() {
 
   if (!runId) {
     return (
-      <p className="text-sm text-slate-500">
-        No run selected. Start one on the Agents page, or open one from Overview.
-      </p>
+      <div className="flex flex-col gap-6">
+        <WorkflowHero />
+        <p className="text-body-md text-light-on-surface-variant">
+          No run selected. Start one on the Agents page, or open one from Overview.
+        </p>
+      </div>
     );
   }
   if (!run) {
     const showError = failures >= 4;
     return (
-      <p className={`text-sm ${showError ? "text-rose-400" : "text-slate-500"}`}>
-        {showError ? (loadError ?? "Could not load this run.") : "Loading run..."}
-      </p>
+      <div className="flex flex-col gap-6">
+        <WorkflowHero />
+        <p className={`text-body-md ${showError ? "text-bad" : "text-light-on-surface-variant"}`}>
+          {showError ? (loadError ?? "Could not load this run.") : "Loading run..."}
+        </p>
+      </div>
     );
   }
 
   const isActive = ACTIVE.includes(run.status);
   const doneCount = run.status === "completed" ? TOTAL_STAGES : Math.max(0, run.stage_index - 1);
-  const dot =
-    run.status === "failed" || run.status === "interrupted"
-      ? "bg-rose-500"
-      : isActive
-        ? "bg-amber-500 animate-pulse shadow-[0_0_8px_rgba(245,158,11,0.6)]"
-        : "bg-emerald-500";
+  const failedRun = run.status === "failed" || run.status === "interrupted";
+  const pill = failedRun
+    ? { cls: "bg-bad text-on-bad", icon: null, text: run.status === "failed" ? "Failed" : "Interrupted" }
+    : isActive
+      ? {
+          cls: "bg-info text-on-info",
+          icon: <RefreshCw size={14} aria-hidden="true" />,
+          text: `Stage ${Math.min(Math.max(run.stage_index, 1), TOTAL_STAGES)} of ${TOTAL_STAGES} · ${
+            run.status === "running" ? "Running" : run.status === "planning" ? "Planning" : "Awaiting approval"
+          }`,
+        }
+      : { cls: "bg-good text-on-good", icon: <Check size={14} aria-hidden="true" />, text: "Completed" };
+  const hasUnverified = run.steps.some((s) => s.status === "warning" && s.role === "GROUNDEDNESS-CHECKER");
 
   return (
-    <div className="w-full max-w-6xl mt-4 relative">
+    <div className="relative flex flex-col gap-6">
       {toast && (
-        <div className="fixed bottom-6 right-6 z-50 rounded-lg bg-slate-800 border border-slate-600 px-4 py-2 text-sm text-slate-100 shadow-lg">
+        <div className="fixed bottom-6 right-6 z-50 rounded-sm bg-light-primary px-4 py-2 text-body-md text-light-on-primary shadow-lg">
           {toast}
         </div>
       )}
 
-      <div className="mb-6">
-        <div className="flex items-center gap-3">
-          <div className={`w-2.5 h-2.5 rounded-full ${dot}`} />
-          <h2 className="text-xl font-semibold text-white truncate max-w-3xl">Task: {run.query}</h2>
+      <WorkflowHero
+        aside={
+          <span className={`inline-flex shrink-0 items-center gap-2 rounded-full px-3.5 py-1.5 font-label text-label-md ${pill.cls}`}>
+            {pill.icon}
+            {pill.text}
+          </span>
+        }
+      >
+        <div className="flex flex-col gap-3 rounded-md bg-light-primary-container p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="max-w-3xl truncate font-title text-title-md text-hero-ink" title={run.query}>
+              Task: {run.query}
+            </p>
+            <span className="font-mono text-mono-md tabular-nums text-hero-muted">
+              {run.id.slice(0, 8)} · {describeRun(run)}
+            </span>
+          </div>
+          <div className="flex gap-2" aria-label="Workflow stages progress">
+            {Array.from({ length: TOTAL_STAGES }, (_, i) => (
+              <div
+                key={i}
+                className={`h-1.5 flex-1 rounded-full ${
+                  i < doneCount
+                    ? "bg-good"
+                    : run.status === "failed" && i === doneCount
+                      ? "bg-bad"
+                      : isActive && i === doneCount
+                        ? "animate-pulse bg-info"
+                        : "bg-hero-muted opacity-30"
+                }`}
+              />
+            ))}
+          </div>
+          <div className="flex gap-2">
+            {STAGE_ORDER.map((stage, i) => (
+              <span
+                key={stage}
+                className={`hidden flex-1 truncate font-label text-label-md sm:block ${
+                  i === doneCount && isActive ? "text-hero-ink" : "text-hero-muted"
+                }`}
+              >
+                {i + 1}. {stageLabel(stage)}
+              </span>
+            ))}
+          </div>
         </div>
-        <p className="text-slate-500 text-sm ml-5 mt-1">{describeRun(run)}</p>
-        <div className="ml-5 mt-3 flex gap-1 max-w-md" aria-label="Progress">
-          {Array.from({ length: TOTAL_STAGES }, (_, i) => (
-            <div
-              key={i}
-              className={`h-1.5 flex-1 rounded ${
-                i < doneCount
-                  ? "bg-emerald-500"
-                  : run.status === "failed" && i === doneCount
-                    ? "bg-rose-500"
-                    : isActive && i === doneCount
-                      ? "bg-amber-500 animate-pulse"
-                      : "bg-[#212638]"
-              }`}
-            />
-          ))}
-        </div>
-      </div>
+      </WorkflowHero>
 
       {run.error && (
-        <p role="alert" className="mb-5 rounded-lg border border-rose-500/25 bg-rose-500/10 px-4 py-3 text-sm text-rose-300">
+        <p role="alert" className="rounded-md bg-light-error-container px-4 py-3 text-body-md text-light-on-error-container">
           {run.error}
         </p>
       )}
       {(actionError || (loadError && failures >= 4)) && (
-        <p role="alert" className="mb-5 rounded-lg border border-amber-500/25 bg-amber-500/10 px-4 py-3 text-sm text-amber-300">
+        <p role="alert" className="rounded-md bg-warn/10 px-4 py-3 text-body-md text-warn">
           {actionError ?? loadError}
         </p>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-[1fr_400px] gap-8">
-        <div className="flex flex-col gap-8">
-          <div className="bg-[#10131E] border border-[#1e2330] rounded-xl p-5">
-            <div className="flex justify-between items-center mb-4">
-              <h3 className="font-semibold text-slate-200">Generated Research Plan</h3>
-              <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-1 rounded bg-indigo-500/20 text-indigo-300">
+      <section aria-label="Workflow execution and report" className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
+        <div className="flex flex-col gap-6 lg:col-span-7">
+          <article className="flex flex-col gap-4 rounded-md border border-light-outline-variant bg-light-surface-container-lowest p-6">
+            <header className="flex items-center justify-between gap-3">
+              <h2 className="font-title text-title-lg text-light-on-surface">Generated Research Plan</h2>
+              <span className={`shrink-0 rounded-full px-2.5 py-1 font-label text-label-sm uppercase tracking-wider ${
+                failedRun ? "bg-bad text-on-bad" : isActive ? "bg-info text-on-info" : "bg-good text-on-good"
+              }`}>
                 {run.status.replaceAll("_", " ")}
               </span>
-            </div>
+            </header>
 
             {editing ? (
-              <div className="space-y-2 mb-4">
+              <div className="flex flex-col gap-2">
                 {draft.map((step, idx) => (
                   <div key={idx} className="flex items-start gap-2">
-                    <span className="text-xs text-slate-500 pt-2 w-5 shrink-0">{idx + 1}.</span>
+                    <span className="w-5 shrink-0 pt-2 font-mono text-mono-md text-light-on-surface-variant">{idx + 1}.</span>
                     <textarea
                       rows={2}
                       value={step}
-                      onChange={(e) =>
-                        setDraft((d) => d.map((s, i) => (i === idx ? e.target.value : s)))
-                      }
-                      className="flex-1 rounded bg-[#0A0D15] border border-[#212638] px-2 py-1.5 text-sm text-slate-200 focus:outline-none focus:border-indigo-500"
+                      onChange={(e) => setDraft((d) => d.map((x, i) => (i === idx ? e.target.value : x)))}
+                      className="flex-1 rounded-sm border border-light-outline-variant bg-light-surface-container-high px-3 py-2 text-body-md text-light-on-surface focus:border-light-primary focus:outline-none focus:ring-1 focus:ring-light-primary"
                     />
                     <button
                       type="button"
                       onClick={() => setDraft((d) => d.filter((_, i) => i !== idx))}
-                      className="text-slate-500 hover:text-rose-400 px-1 pt-1.5"
+                      className="px-1 pt-2 text-light-on-surface-variant hover:text-bad"
                       aria-label="Remove step"
                     >
                       ✕
@@ -250,15 +310,15 @@ export function TaskExecutionView() {
                 <button
                   type="button"
                   onClick={() => setDraft((d) => [...d, ""])}
-                  className="text-xs text-indigo-400 hover:text-indigo-300"
+                  className="w-fit font-label text-label-md text-light-tertiary hover:underline"
                 >
                   + Add step
                 </button>
               </div>
             ) : run.plan.length === 0 ? (
-              <p className="text-sm text-slate-500 italic">Waiting for agents to draft plan...</p>
+              <p className="text-body-md italic text-light-on-surface-variant">Waiting for agents to draft plan...</p>
             ) : (
-              <ol className="list-decimal list-inside text-sm text-slate-400 space-y-2 mb-4">
+              <ol className="flex list-inside list-decimal flex-col gap-2.5 text-body-md text-light-on-surface-variant">
                 {run.plan.map((item, idx) => (
                   <li key={idx}>{item}</li>
                 ))}
@@ -273,14 +333,14 @@ export function TaskExecutionView() {
                     <button
                       onClick={savePlan}
                       disabled={saving}
-                      className="px-3 py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white text-xs font-medium"
+                      className="rounded-sm bg-good px-4 py-2 font-label text-label-lg text-on-good transition-opacity hover:opacity-90 disabled:opacity-60"
                     >
                       {saving ? "Saving..." : "Save changes"}
                     </button>
                     <button
                       onClick={() => setEditing(false)}
                       disabled={saving}
-                      className="px-3 py-1.5 rounded border border-[#2A3143] text-slate-300 hover:bg-[#1A1F2C] text-xs font-medium"
+                      className="rounded-sm border border-light-outline-variant px-4 py-2 font-label text-label-lg text-light-on-surface hover:bg-light-surface-container"
                     >
                       Cancel
                     </button>
@@ -289,7 +349,7 @@ export function TaskExecutionView() {
                   <button
                     onClick={startEdit}
                     disabled={run.plan.length === 0}
-                    className="px-3 py-1.5 rounded border border-[#2A3143] text-slate-300 hover:bg-[#1A1F2C] disabled:opacity-50 text-xs font-medium"
+                    className="rounded-sm border border-light-outline-variant px-4 py-2 font-label text-label-lg text-light-on-surface hover:bg-light-surface-container disabled:opacity-50"
                   >
                     Edit plan
                   </button>
@@ -297,19 +357,24 @@ export function TaskExecutionView() {
                 <button
                   onClick={handleApprove}
                   disabled={approving || saving}
-                  className="px-3 py-1.5 rounded bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 text-white text-xs font-medium transition-colors"
+                  className="rounded-sm bg-light-primary px-4 py-2 font-label text-label-lg text-light-on-primary transition-colors duration-150 hover:bg-light-primary-container disabled:opacity-60"
                 >
                   {approving ? "Approving..." : "Approve & Run"}
                 </button>
               </div>
             )}
-          </div>
+          </article>
 
-          <div>
-            <h3 className="font-semibold text-slate-200 mb-4">Live Agent Execution Trace</h3>
-            <div className="relative pl-6 space-y-8 before:absolute before:inset-y-0 before:left-2.5 before:w-px before:bg-[#212638]">
+          <article className="flex flex-col gap-5 rounded-md border border-light-outline-variant bg-light-surface-container-lowest p-6">
+            <header className="flex items-center justify-between gap-3 border-b border-light-outline-variant pb-4">
+              <h2 className="font-title text-title-lg text-light-on-surface">Live Agent Execution Trace</h2>
+              <span className="font-mono text-mono-md tabular-nums text-light-on-surface-variant">
+                {run.steps.length} step{run.steps.length === 1 ? "" : "s"} logged
+              </span>
+            </header>
+            <div className="relative flex flex-col gap-6 pl-7 before:absolute before:inset-y-2 before:left-2.5 before:w-px before:bg-light-outline-variant">
               {run.steps.length === 0 && (
-                <p className="text-sm text-slate-500 italic">No agent actions recorded yet.</p>
+                <p className="text-body-md italic text-light-on-surface-variant">No agent actions recorded yet.</p>
               )}
               {run.steps.map((step) => (
                 <TraceStep
@@ -330,59 +395,57 @@ export function TaskExecutionView() {
                   role="ORCHESTRATOR"
                   tag="Processing"
                   tagType="neutral"
-                  time=""
+                  time="live"
                   description="This keeps running on the server even if you leave this page."
                 />
               )}
             </div>
-          </div>
+          </article>
         </div>
 
-        <div>
-          <div className="bg-[#10131E] border border-[#1e2330] rounded-xl flex flex-col h-full overflow-hidden max-h-[800px] sticky top-4">
-            <div className="p-4 border-b border-[#1e2330] flex items-center justify-between bg-[#151926]">
-              <div className="flex items-center gap-2">
-                <FileText size={16} className="text-indigo-400" />
-                <span className="text-sm font-medium text-slate-200">output.md</span>
-              </div>
-              {run.steps.some((s) => s.status === "warning" && s.role === "GROUNDEDNESS-CHECKER") && (
-                <span className="text-[10px] font-bold text-amber-500 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/20">
-                  Unverified citations present
-                </span>
-              )}
+        <aside className="sticky top-4 flex max-h-[800px] flex-col overflow-hidden rounded-md border border-light-outline-variant bg-light-surface-container-lowest lg:col-span-5">
+          <header className="flex flex-wrap items-center justify-between gap-3 border-b border-light-outline-variant bg-light-surface-container-low px-5 py-4">
+            <div className="flex items-center gap-2">
+              <FileText size={18} className="text-light-tertiary" />
+              <span className="font-mono text-mono-md text-light-on-surface">output.md</span>
             </div>
+            {hasUnverified && (
+              <span className="rounded-full bg-warn px-2.5 py-0.5 font-label text-label-sm text-on-warn">
+                Unverified citations present
+              </span>
+            )}
+          </header>
 
-            <ReportView run={run} onSaved={(text) => setRun((prev) => (prev ? { ...prev, report: text } : prev))} />
+          <ReportView run={run} onSaved={(text) => setRun({ ...run, report: text })} />
 
-            <div className="p-4 border-t border-[#1e2330] flex items-center justify-between text-slate-500 text-xs">
-              <span>{describeRun(run)}</span>
-              <div className="flex gap-2">
-                <button
-                  onClick={handleCopy}
-                  disabled={!report}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded hover:bg-[#1A1F2C] hover:text-slate-300 transition-colors border border-transparent hover:border-[#212638] disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  <Copy size={13} /> Copy MD
-                </button>
-                <button
-                  onClick={handleDownload}
-                  disabled={!report}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded hover:bg-[#1A1F2C] hover:text-slate-300 transition-colors border border-transparent hover:border-[#212638] disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  <Download size={13} /> .md
-                </button>
-                <button
-                  onClick={handleExportPDF}
-                  disabled={!report}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded bg-indigo-600 hover:bg-indigo-500 text-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  <Download size={13} /> Export PDF
-                </button>
-              </div>
+          <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-light-outline-variant px-5 py-3 text-label-md text-light-on-surface-variant">
+            <span>{describeRun(run)}</span>
+            <div className="flex gap-2">
+              <button
+                onClick={handleCopy}
+                disabled={!report}
+                className="inline-flex items-center gap-1 rounded-sm border border-light-outline-variant bg-light-surface-container-lowest px-2.5 py-1.5 font-label text-label-md text-light-on-surface transition-colors duration-150 hover:bg-light-surface-container disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <Copy size={14} /> Copy MD
+              </button>
+              <button
+                onClick={handleDownload}
+                disabled={!report}
+                className="inline-flex items-center gap-1 rounded-sm border border-light-outline-variant bg-light-surface-container-lowest px-2.5 py-1.5 font-label text-label-md text-light-on-surface transition-colors duration-150 hover:bg-light-surface-container disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <Download size={14} /> .md
+              </button>
+              <button
+                onClick={handleExportPDF}
+                disabled={!report}
+                className="inline-flex items-center gap-1 rounded-sm bg-light-primary px-2.5 py-1.5 font-label text-label-md text-light-on-primary transition-colors duration-150 hover:bg-light-primary-container disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <Download size={14} /> Export PDF
+              </button>
             </div>
-          </div>
-        </div>
-      </div>
+          </footer>
+        </aside>
+      </section>
     </div>
   );
 }
@@ -404,43 +467,25 @@ function TraceStep({
   description: string;
   tagType?: "success" | "warning" | "neutral";
 }) {
-  const ring =
-    status === "success"
-      ? "bg-emerald-600/20 border-emerald-500 shadow-[0_0_10px_rgba(16,185,129,0.3)]"
-      : status === "warning"
-        ? "bg-amber-500/20 border-amber-500 shadow-[0_0_10px_rgba(245,158,11,0.3)]"
-        : "bg-slate-700/50 border-slate-500";
-  const core =
-    status === "success" ? "bg-emerald-400" : status === "warning" ? "bg-amber-400" : "bg-slate-400 animate-pulse";
+  const dot =
+    status === "success" ? "bg-good text-on-good" : status === "warning" ? "bg-warn text-on-warn" : "bg-info text-on-info";
   const tagStyle =
-    tagType === "success"
-      ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/20"
-      : tagType === "warning"
-        ? "bg-amber-500/10 text-amber-400 border-amber-500/20"
-        : "bg-slate-700/50 text-slate-300 border-slate-600";
+    tagType === "success" ? "bg-good text-on-good" : tagType === "warning" ? "bg-warn text-on-warn" : "bg-info text-on-info";
 
   return (
-    <div className="relative">
-      <div className="absolute -left-[27px] top-1">
-        <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center relative z-10 box-content -ml-2.5 ${ring}`}>
-          <div className={`w-2 h-2 rounded-full ${core}`} />
+    <div className="relative flex flex-col gap-1.5">
+      <span className={`absolute -left-7 top-1 flex h-5 w-5 items-center justify-center rounded-full ${dot}`}>
+        {status === "pending" ? <Hourglass size={11} aria-hidden="true" /> : <Check size={12} aria-hidden="true" />}
+      </span>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <span className="font-mono text-mono-md uppercase text-light-on-surface-variant">{role}</span>
+          {tag && <span className={`rounded-full px-2 py-0.5 font-label text-label-sm ${tagStyle}`}>{tag}</span>}
         </div>
+        <span className="font-mono text-mono-md tabular-nums text-light-on-surface-variant">{time}</span>
       </div>
-      <div>
-        <div className="flex items-center justify-between mb-1">
-          <div className="flex items-baseline gap-2">
-            <h4 className="text-slate-200 font-medium">{title}</h4>
-            <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500">• {role}</span>
-          </div>
-          <div className="flex items-center gap-3">
-            <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded border ${tagStyle}`}>
-              {tag}
-            </span>
-            <span className="text-xs text-slate-500">{time}</span>
-          </div>
-        </div>
-        <p className="text-sm text-slate-400 leading-relaxed pr-12">{description}</p>
-      </div>
+      <h3 className="font-title text-title-md text-light-on-surface">{title}</h3>
+      <p className="text-body-md text-light-on-surface-variant">{description}</p>
     </div>
   );
 }

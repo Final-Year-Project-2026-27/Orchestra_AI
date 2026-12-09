@@ -33,12 +33,15 @@ export function ResearchOverview() {
   }, []);
 
   return (
-    <div className="grid gap-6 lg:grid-cols-5">
+    <section
+      aria-label="Recent sessions and knowledge base"
+      className="grid grid-cols-1 items-start gap-6 lg:grid-cols-5"
+    >
       <div className="lg:col-span-3">
         <RecentResearchSessions showAgentsLink />
       </div>
       <KnowledgeBasePanel documents={documents} loading={loading} />
-    </div>
+    </section>
   );
 }
 
@@ -50,55 +53,53 @@ function KnowledgeBasePanel({
   loading: boolean;
 }) {
   return (
-    <section className="lg:col-span-2 rounded-xl border border-[#1e2330] bg-[#10131E]">
-      <header className="flex items-center justify-between border-b border-[#1e2330] px-5 py-4">
-        <h2 className="text-sm font-semibold text-white">Knowledge Base Activity</h2>
+    <article className="overflow-hidden rounded-md border border-light-outline-variant bg-light-surface-container-lowest lg:col-span-2">
+      <header className="flex items-center justify-between border-b border-light-outline-variant px-6 py-4">
+        <h2 className="font-title text-title-md text-light-on-surface">Knowledge Base Activity</h2>
         <Link
           href="/memory"
-          className="flex items-center gap-1 text-xs font-medium text-indigo-400 hover:text-indigo-300"
+          className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap font-label text-label-md text-light-tertiary hover:underline"
         >
-          Explore <ChevronRight size={13} />
+          Explore <ChevronRight size={15} />
         </Link>
       </header>
 
-      <div className="divide-y divide-[#1e2330]">
+      <div className="divide-y divide-light-outline-variant">
         {loading && <PanelLoading label="Loading knowledge base..." />}
 
         {!loading && documents.length === 0 && (
-          <p className="px-5 py-10 text-center text-sm text-slate-500">
+          <p className="px-6 py-10 text-center text-body-md text-light-on-surface-variant">
             No documents indexed yet. Upload documents on the Memory page to start chunking.
           </p>
         )}
 
         {!loading &&
           documents.map((doc) => (
-            <article key={doc.id} className="flex items-center gap-3 px-5 py-4">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[#212638] bg-[#181C2A]">
-                <FileText size={17} className="text-indigo-400" />
+            <div key={doc.id} className="flex items-center gap-3.5 px-6 py-4">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-sm bg-light-surface-container-high">
+                <FileText size={18} className="text-light-tertiary" />
               </div>
               <div className="min-w-0 flex-1">
-                <h3 className="truncate text-sm font-medium text-slate-100">
-                  {doc.filename}
-                </h3>
-                <p className="mt-1 truncate text-xs text-slate-500">
-                  {doc.collection} · {doc.chunks} chunk
-                  {doc.chunks === 1 ? "" : "s"} · {formatRelativeTime(doc.created_at)}
+                <h3 className="truncate font-title text-title-md text-light-on-surface">{doc.filename}</h3>
+                <p className="mt-0.5 truncate font-mono text-mono-md text-light-on-surface-variant">
+                  {doc.collection} · {doc.chunks} chunk{doc.chunks === 1 ? "" : "s"} ·{" "}
+                  {formatRelativeTime(doc.created_at)}
                 </p>
               </div>
-              <CheckCircle2 size={16} className="shrink-0 text-emerald-400" aria-label="Indexed" />
-            </article>
+              <CheckCircle2 size={20} className="shrink-0 text-good" aria-label="Indexed" />
+            </div>
           ))}
       </div>
-    </section>
+    </article>
   );
 }
 
 function PanelLoading({ label }: { label: string }) {
   return (
-    <div className="flex items-center justify-center gap-2 px-5 py-10 text-sm text-slate-500">
+    <div className="flex items-center justify-center gap-2 px-6 py-10 text-body-md text-light-on-surface-variant">
       <span
         aria-hidden="true"
-        className="h-4 w-4 animate-spin rounded-full border-2 border-slate-600 border-t-transparent"
+        className="h-4 w-4 animate-spin rounded-full border-2 border-light-outline-variant border-t-light-primary"
       />
       {label}
     </div>

@@ -123,20 +123,20 @@ export function CommandInput() {
   };
 
   return (
-    <div className="w-full max-w-4xl mb-12 flex flex-col gap-4">
+    <div className="flex flex-col gap-3">
       {uploadedFile && (
-        <div className="flex items-center gap-2 bg-[#1A1F2C] border border-[#2A3143] rounded-lg px-3 py-2 w-fit max-w-full">
-          <div className="flex items-center gap-2 text-sm text-slate-300 min-w-0">
+        <div className="flex w-fit max-w-full items-center gap-2 rounded-sm bg-light-primary-container px-3 py-2">
+          <div className="flex min-w-0 items-center gap-2 text-body-md text-hero-ink">
             <Upload size={14} className="shrink-0" />
-            <span className="truncate max-w-[260px]">{uploadedFile.name}</span>
-            <span className="text-xs text-slate-500 shrink-0">
+            <span className="max-w-[260px] truncate">{uploadedFile.name}</span>
+            <span className="shrink-0 font-mono text-mono-md text-hero-muted">
               {(uploadedFile.size / 1024).toFixed(0)} KB
             </span>
           </div>
           <button
             type="button"
             onClick={handleRemoveFile}
-            className="text-slate-500 hover:text-rose-400 transition-colors shrink-0"
+            className="shrink-0 text-hero-muted transition-colors hover:text-hero-ink"
             aria-label="Remove file"
           >
             <X size={14} />
@@ -144,10 +144,11 @@ export function CommandInput() {
         </div>
       )}
 
-      <div className="flex items-center gap-2 bg-[#131622] border border-[#212638] rounded-xl pl-4 pr-3 py-3 shadow-lg focus-within:border-indigo-500 transition-colors">
+      <div className="flex flex-wrap items-center gap-2 rounded-md border border-light-outline-variant bg-light-surface-container-lowest p-2 pl-4 text-light-on-surface focus-within:ring-2 focus-within:ring-light-tertiary sm:flex-nowrap">
         <input
           type="text"
-          className="flex-1 min-w-0 bg-transparent text-slate-200 placeholder-slate-500 focus:outline-none truncate"
+          aria-label="Ask a research question"
+          className="min-w-0 flex-1 truncate border-none bg-transparent p-1.5 font-body text-body-lg text-light-on-surface placeholder:text-light-on-surface-variant focus:outline-none"
           placeholder="Ask a question..."
           value={query}
           onChange={(e) => setQuery(e.target.value)}
@@ -164,17 +165,18 @@ export function CommandInput() {
         <button
           type="button"
           onClick={() => fileInputRef.current?.click()}
-          className={`shrink-0 p-2 rounded-lg transition-colors ${
+          className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-sm transition-colors duration-150 ${
             uploadedFile
-              ? "bg-emerald-600/20 text-emerald-400"
-              : "bg-[#1A1F2C] text-slate-400 hover:text-slate-200 hover:bg-[#212638]"
+              ? "bg-good text-on-good"
+              : "bg-light-surface-container-high text-light-on-surface-variant hover:text-light-on-surface"
           }`}
           title="Upload PDF or TXT"
+          aria-label="Upload PDF or TXT"
         >
-          <Upload size={16} />
+          <Upload size={18} />
         </button>
 
-        <span className="text-xs text-slate-500 hidden lg:inline-block shrink-0">
+        <span className="hidden shrink-0 px-2 font-mono text-mono-md text-light-on-surface-variant lg:inline-block">
           ctrl + enter
         </span>
 
@@ -182,7 +184,7 @@ export function CommandInput() {
           type="button"
           onClick={handleRun}
           disabled={isSubmitting}
-          className="shrink-0 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 disabled:cursor-not-allowed text-white text-sm font-medium px-4 py-2 rounded-lg flex items-center gap-2 transition-colors"
+          className="inline-flex shrink-0 items-center gap-2 rounded-sm bg-light-primary px-4 py-2.5 font-label text-label-lg text-light-on-primary transition-colors duration-150 hover:bg-light-primary-container disabled:cursor-not-allowed disabled:opacity-60"
         >
           {isSubmitting ? "Starting..." : "Run Orchestration"}
           {!isSubmitting && <Play size={14} fill="currentColor" />}
@@ -190,18 +192,18 @@ export function CommandInput() {
       </div>
 
       {error && (
-        <p role="alert" className="text-sm text-rose-400">
+        <p role="alert" className="rounded-sm bg-light-error-container px-3 py-2 text-body-md text-light-on-error-container">
           {error}
         </p>
       )}
 
-      <div className="flex flex-wrap gap-2 text-xs">
+      <div className="flex flex-wrap gap-2">
         {suggestions.map((sugg, idx) => (
           <button
             key={idx}
             type="button"
             onClick={() => setQuery(sugg)}
-            className="px-3 py-1.5 rounded-full border border-[#212638] bg-[#0A0D15] text-slate-400 hover:text-slate-200 hover:border-slate-600 transition-colors"
+            className="rounded-full bg-light-primary-container px-3.5 py-1.5 text-left font-label text-label-md text-hero-muted transition-colors duration-150 hover:text-hero-ink"
           >
             {sugg}
           </button>

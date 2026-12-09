@@ -6,12 +6,12 @@ import { ChevronRight } from "lucide-react";
 import { describeRun, fetchRuns, formatRelativeTime, type RunSummary } from "@/lib/api";
 
 const STATUS_STYLES: Record<string, string> = {
-  completed: "border-emerald-500/25 bg-emerald-500/10 text-emerald-400",
-  running: "border-indigo-500/25 bg-indigo-500/10 text-indigo-300",
-  planning: "border-indigo-500/25 bg-indigo-500/10 text-indigo-300",
-  awaiting_approval: "border-amber-500/25 bg-amber-500/10 text-amber-300",
-  failed: "border-rose-500/25 bg-rose-500/10 text-rose-400",
-  interrupted: "border-rose-500/25 bg-rose-500/10 text-rose-400",
+  completed: "bg-good text-on-good",
+  running: "bg-info text-on-info",
+  planning: "bg-info text-on-info",
+  awaiting_approval: "bg-warn text-on-warn",
+  failed: "bg-bad text-on-bad",
+  interrupted: "bg-bad text-on-bad",
 };
 const ACTIVE = ["planning", "awaiting_approval", "running"];
 
@@ -52,26 +52,28 @@ export function RecentResearchSessions({
   const sessions = (runs ?? []).slice(0, 5);
 
   return (
-    <section className="w-full rounded-xl border border-[#1e2330] bg-[#10131E]">
-      <header className="flex items-center justify-between border-b border-[#1e2330] px-5 py-4">
-        <h2 className="text-sm font-semibold text-white">Recent Research Sessions</h2>
+    <article className="w-full overflow-hidden rounded-md border border-light-outline-variant bg-light-surface-container-lowest">
+      <header className="flex items-center justify-between border-b border-light-outline-variant px-6 py-4">
+        <h2 className="font-title text-title-md text-light-on-surface">Recent Research Sessions</h2>
         {showAgentsLink && (
           <Link
             href="/agents"
-            className="flex items-center gap-1 text-xs font-medium text-indigo-400 hover:text-indigo-300"
+            className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap font-label text-label-md text-light-tertiary hover:underline"
           >
-            Open Agents <ChevronRight size={13} />
+            Open Agents <ChevronRight size={15} />
           </Link>
         )}
       </header>
 
-      <div className="divide-y divide-[#1e2330]">
-        {error && <p role="alert" className="px-5 py-6 text-center text-sm text-rose-400">{error}</p>}
+      <div className="divide-y divide-light-outline-variant">
+        {error && <p role="alert" className="px-6 py-6 text-center text-body-md text-bad">{error}</p>}
 
-        {!error && runs === null && <p className="px-5 py-10 text-center text-sm text-slate-500">Loading...</p>}
+        {!error && runs === null && (
+          <p className="px-6 py-10 text-center text-body-md text-light-on-surface-variant">Loading...</p>
+        )}
 
         {!error && runs !== null && sessions.length === 0 && (
-          <p className="px-5 py-10 text-center text-sm text-slate-500">
+          <p className="px-6 py-10 text-center text-body-md text-light-on-surface-variant">
             No research sessions yet. Run a query to see it here.
           </p>
         )}
@@ -81,38 +83,43 @@ export function RecentResearchSessions({
             <Link
               key={session.id}
               href={`/workflows?run=${encodeURIComponent(session.id)}`}
-              className="flex items-center gap-4 px-5 py-4 transition-colors hover:bg-[#131622]"
+              className="flex items-center justify-between gap-4 px-6 py-4 transition-colors duration-150 hover:bg-light-surface-container"
             >
               <div className="min-w-0 flex-1">
-                <h3 className="truncate text-sm font-medium text-slate-100">{session.query}</h3>
-                <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                <h3 className="truncate font-title text-title-md text-light-on-surface">{session.query}</h3>
+                <div className="mt-1.5 flex items-center gap-2.5">
                   <span
-                    className={`rounded border px-2 py-0.5 font-semibold ${
+                    className={`rounded-full px-2.5 py-0.5 font-label text-label-sm ${
                       STATUS_STYLES[session.status] ??
-                      "border-slate-600 bg-slate-700/40 text-slate-300"
+                      "bg-light-surface-container-highest text-light-on-surface"
                     }`}
                   >
                     {describeRun(session)}
                   </span>
-                  <span aria-hidden="true">·</span>
-                  <time dateTime={session.created_at} title={new Date(session.created_at).toLocaleString()}>
+                  <time
+                    className="font-mono text-mono-md text-light-on-surface-variant"
+                    dateTime={session.created_at}
+                    title={new Date(session.created_at).toLocaleString()}
+                  >
                     {formatRelativeTime(session.created_at)}
                   </time>
                 </div>
               </div>
-              <span className="flex shrink-0 items-center gap-1.5 rounded-lg border border-[#2A3143] px-3 py-1.5 text-xs font-medium text-slate-300">
-                View details <ChevronRight size={13} />
+              <span className="inline-flex shrink-0 items-center gap-1 rounded-sm border border-light-outline-variant px-3 py-1.5 font-label text-label-md text-light-on-surface">
+                View details <ChevronRight size={15} />
               </span>
             </Link>
           ))}
       </div>
 
       {sessions.length > 0 && !error && (
-        <footer className="flex items-center justify-between border-t border-[#1e2330] px-5 py-3 text-xs text-slate-500">
-          <span>Showing {sessions.length} recent session{sessions.length === 1 ? "" : "s"}</span>
-          <span>Newest first</span>
+        <footer className="flex items-center justify-between border-t border-light-outline-variant bg-light-surface-container-low px-6 py-3">
+          <span className="text-body-md text-light-on-surface-variant">
+            Showing {sessions.length} recent session{sessions.length === 1 ? "" : "s"}
+          </span>
+          <span className="font-label text-label-md text-light-on-surface-variant">Newest first</span>
         </footer>
       )}
-    </section>
+    </article>
   );
 }

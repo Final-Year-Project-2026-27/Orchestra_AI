@@ -1,1 +1,100 @@
 @import "tailwindcss";
+
+/* Orchestra AI design system tokens (see orchestra_ai_design_system.md) */
+@theme {
+  --color-good: #1d6b45;
+  --color-on-good: #ffffff;
+  --color-bad: #b3261e;
+  --color-on-bad: #ffffff;
+  --color-warn: #8a5a06;
+  --color-on-warn: #ffffff;
+  --color-info: #2a5a9e;
+  --color-on-info: #ffffff;
+  --color-hero: #18191d;
+  --color-hero-ink: #f5f6f8;
+  --color-hero-muted: #c4c7ce;
+
+  --color-light-primary: #18191d;
+  --color-light-on-primary: #ffffff;
+  --color-light-primary-container: #2c2e34;
+  --color-light-tertiary: #2a5a9e;
+  --color-light-tertiary-container: #e3e8f2;
+  --color-light-error-container: #fce8e6;
+  --color-light-on-error-container: #8c1d18;
+  --color-light-surface: #f2f3f5;
+  --color-light-surface-container-lowest: #ffffff;
+  --color-light-surface-container-low: #fbfbfc;
+  --color-light-surface-container: #f4f5f7;
+  --color-light-surface-container-high: #eef0f4;
+  --color-light-surface-container-highest: #e7e9ee;
+  --color-light-on-surface: #18191d;
+  --color-light-on-surface-variant: #62656d;
+  --color-light-outline-variant: #d6d9df;
+
+  --radius-sm: 9px;
+  --radius-md: 12px;
+  --radius-lg: 18px;
+  --radius-xl: 22px;
+
+  --font-display: var(--font-urbanist), sans-serif;
+  --font-headline: var(--font-urbanist), sans-serif;
+  --font-title: var(--font-urbanist), sans-serif;
+  --font-body: var(--font-urbanist), sans-serif;
+  --font-label: var(--font-urbanist), sans-serif;
+  --font-mono: var(--font-red-hat-mono), monospace;
+
+  --text-display-lg: 34px;
+  --text-display-lg--line-height: 42px;
+  --text-display-lg--letter-spacing: -0.5px;
+  --text-display-lg--font-weight: 700;
+  --text-display-lg-mobile: 28px;
+  --text-display-lg-mobile--line-height: 36px;
+  --text-display-lg-mobile--letter-spacing: -0.25px;
+  --text-display-lg-mobile--font-weight: 700;
+  --text-headline-lg: 26px;
+  --text-headline-lg--line-height: 34px;
+  --text-headline-lg--letter-spacing: -0.3px;
+  --text-headline-lg--font-weight: 700;
+  --text-headline-md: 20px;
+  --text-headline-md--line-height: 28px;
+  --text-headline-md--letter-spacing: -0.2px;
+  --text-headline-md--font-weight: 600;
+  --text-title-lg: 17px;
+  --text-title-lg--line-height: 24px;
+  --text-title-lg--font-weight: 600;
+  --text-title-md: 15px;
+  --text-title-md--line-height: 22px;
+  --text-title-md--font-weight: 600;
+  --text-body-lg: 15px;
+  --text-body-lg--line-height: 24px;
+  --text-body-lg--font-weight: 400;
+  --text-body-md: 14px;
+  --text-body-md--line-height: 20px;
+  --text-body-md--font-weight: 400;
+  --text-label-lg: 14px;
+  --text-label-lg--line-height: 20px;
+  --text-label-lg--letter-spacing: 0.1px;
+  --text-label-lg--font-weight: 600;
+  --text-label-md: 12px;
+  --text-label-md--line-height: 16px;
+  --text-label-md--letter-spacing: 0.3px;
+  --text-label-md--font-weight: 600;
+  --text-label-sm: 12px;
+  --text-label-sm--line-height: 16px;
+  --text-label-sm--letter-spacing: 0.4px;
+  --text-label-sm--font-weight: 600;
+  --text-mono-md: 13px;
+  --text-mono-md--line-height: 18px;
+  --text-mono-md--font-weight: 500;
+
+  --ease-orchestra: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+body {
+  font-family: var(--font-urbanist), sans-serif;
+}
+
+/* Scrollbar for the dashboard scroll area */
+.custom-scrollbar::-webkit-scrollbar { width: 8px; height: 8px; }
+.custom-scrollbar::-webkit-scrollbar-thumb { background: #d6d9df; border-radius: 9999px; }
+.custom-scrollbar.dark-surface::-webkit-scrollbar-thumb { background: #2a3143; }

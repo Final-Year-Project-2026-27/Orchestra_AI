@@ -16,7 +16,7 @@ function highlight(report: string, claims: UnverifiedClaim[]): ReactNode[] {
     if (s < pos) return;
     if (s > pos) out.push(report.slice(pos, s));
     out.push(
-      <mark key={k} className="rounded bg-amber-500/20 px-0.5 text-amber-200 underline decoration-amber-500/60 decoration-dotted">
+      <mark key={k} className="rounded bg-warn/15 px-0.5 text-warn underline decoration-warn/60 decoration-dotted">
         {report.slice(s, e)}
       </mark>,
     );
@@ -38,7 +38,7 @@ export function ReportView({ run, onSaved }: { run: Run; onSaved: (text: string)
 
   if (!report) {
     return (
-      <div className="flex-1 p-5 flex items-center justify-center text-sm text-slate-600">
+      <div className="flex-1 p-5 flex items-center justify-center text-body-md text-light-on-surface-variant">
         {run.status === "failed" || run.status === "interrupted"
           ? "The report could not be completed."
           : "Report generation in progress..."}
@@ -67,47 +67,47 @@ export function ReportView({ run, onSaved }: { run: Run; onSaved: (text: string)
         <div className="flex items-center justify-end gap-2 px-5 pt-3">
           {editing ? (
             <>
-              <button onClick={() => setEditing(false)} className="rounded px-2 py-1 text-xs text-slate-400 hover:text-slate-200">Cancel</button>
-              <button onClick={save} disabled={saving} className="rounded bg-indigo-600 px-2 py-1 text-xs text-white disabled:opacity-60">
+              <button onClick={() => setEditing(false)} className="rounded-sm px-2.5 py-1.5 font-label text-label-md text-light-on-surface-variant hover:text-light-on-surface">Cancel</button>
+              <button onClick={save} disabled={saving} className="rounded-sm bg-light-primary px-2.5 py-1.5 font-label text-label-md text-light-on-primary disabled:opacity-60">
                 {saving ? "Saving..." : "Save changes"}
               </button>
             </>
           ) : (
-            <button onClick={() => { setDraft(report); setEditing(true); }} className="rounded border border-[#212638] px-2 py-1 text-xs text-slate-300 hover:text-white">
+            <button onClick={() => { setDraft(report); setEditing(true); }} className="rounded-sm border border-light-outline-variant px-2.5 py-1.5 font-label text-label-md text-light-on-surface hover:bg-light-surface-container">
               Edit report
             </button>
           )}
         </div>
       )}
-      {error && <p className="px-5 pt-2 text-xs text-rose-400">{error}</p>}
+      {error && <p className="px-5 pt-2 text-label-md text-bad">{error}</p>}
 
       {editing ? (
         <textarea
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
-          className="m-5 h-[420px] w-[calc(100%-2.5rem)] resize-y rounded-lg border border-[#212638] bg-[#0A0D15] p-3 font-mono text-sm text-slate-200 focus:border-indigo-500 focus:outline-none"
+          className="m-5 h-[420px] w-[calc(100%-2.5rem)] resize-y rounded-sm border border-light-outline-variant bg-light-surface-container-high p-3 font-mono text-mono-md text-light-on-surface focus:border-light-primary focus:outline-none focus:ring-1 focus:ring-light-primary"
         />
       ) : (
-        <div className="p-5 whitespace-pre-wrap text-sm text-slate-300 leading-relaxed font-mono">
+        <div className="p-5 whitespace-pre-wrap text-body-md leading-relaxed text-light-on-surface">
           {highlight(report, claims)}
         </div>
       )}
 
       {!editing && run.groundedness_ok === false && (
-        <p className="mx-5 mb-4 rounded-lg border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-xs text-amber-300">
+        <p className="mx-5 mb-4 rounded-sm bg-warn/10 px-3 py-2 text-label-md text-warn">
           The groundedness check could not finish. This report is not verified.
         </p>
       )}
 
       {!editing && claims.length > 0 && (
-        <div className="mx-5 mb-5 rounded-lg border border-amber-500/25 bg-amber-500/5 p-3">
-          <h4 className="mb-2 text-xs font-semibold text-amber-300">Why these were flagged ({claims.length})</h4>
-          <ul className="space-y-2 text-xs text-slate-400">
+        <div className="mx-5 mb-5 rounded-sm border border-warn/30 bg-warn/5 p-3">
+          <h4 className="mb-2 font-label text-label-md text-warn">Why these were flagged ({claims.length})</h4>
+          <ul className="space-y-2 text-label-md font-normal text-light-on-surface-variant">
             {claims.map((c, i) => (
               <li key={i}>
-                <span className="text-slate-300">“{c.claim.length > 140 ? c.claim.slice(0, 140) + "…" : c.claim}”</span>
+                <span className="text-light-on-surface">“{c.claim.length > 140 ? c.claim.slice(0, 140) + "…" : c.claim}”</span>
                 <br />
-                <span className="text-amber-400/90">Reason: {c.reason}</span>
+                <span className="text-warn">Reason: {c.reason}</span>
               </li>
             ))}
           </ul>

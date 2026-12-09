@@ -8,7 +8,7 @@ import {
   signInWithEmailAndPassword,
 } from "firebase/auth";
 import { useRouter } from "next/navigation";
-import { LoaderCircle, ShieldCheck } from "lucide-react";
+import { Eye, EyeOff, LoaderCircle, ShieldCheck } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { getFirebaseAuth } from "@/lib/firebase";
 
@@ -45,6 +45,7 @@ export default function LoginPage() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [isCreatingAccount, setIsCreatingAccount] = useState(false);
   const [isResettingPassword, setIsResettingPassword] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -96,157 +97,171 @@ export default function LoginPage() {
     setSuccessMessage(null);
   };
 
+  const inputCls =
+    "w-full rounded-sm border border-light-outline-variant bg-light-surface-container-high px-4 py-2.5 font-body text-body-md text-light-on-surface placeholder:text-light-on-surface-variant focus:border-light-primary focus:outline-none focus:ring-1 focus:ring-light-primary";
+  const labelCls = "font-label text-label-md text-light-on-surface";
+
   return (
-    <main className="min-h-screen bg-[#06080C] flex flex-col justify-center py-12 sm:px-6 lg:px-8">
-      <div className="sm:mx-auto sm:w-full sm:max-w-md">
-        <div className="flex justify-center flex-col items-center gap-4">
-          <div className="w-12 h-12 bg-indigo-600 rounded-xl flex items-center justify-center shadow-[0_0_15px_rgba(79,70,229,0.5)]">
-            <ShieldCheck size={28} className="text-white" />
-          </div>
-          <h1 className="text-center text-3xl font-extrabold text-white">
-            {isCreatingAccount ? "Create your account" : "Sign in to Orchestra AI"}
-          </h1>
-          <p className="text-slate-400 text-sm">
-            {isCreatingAccount
+    <main className="flex min-h-screen flex-col items-center justify-center gap-8 overflow-y-auto bg-light-surface px-6 py-12 text-light-on-surface">
+      <div className="flex w-full max-w-md flex-col items-center gap-3 text-center">
+        <div className="flex h-12 w-12 items-center justify-center rounded-sm bg-light-primary text-light-on-primary">
+          <ShieldCheck size={24} aria-hidden="true" />
+        </div>
+        <h1 className="text-balance font-display text-display-lg-mobile text-light-on-surface">
+          {isResettingPassword ? "Reset your password" : isCreatingAccount ? "Create your account" : "Sign in to Orchestra AI"}
+        </h1>
+        <p className="text-pretty text-body-md text-light-on-surface-variant">
+          {isResettingPassword
+            ? "Enter your email and we will send you a reset link."
+            : isCreatingAccount
               ? "Create an account to start using Orchestra AI."
               : "Sign in to continue to your research workspace."}
-          </p>
-        </div>
+        </p>
       </div>
 
-      <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md">
-        <div className="bg-[#10131E] py-8 px-4 shadow sm:rounded-xl sm:px-10 border border-[#1e2330]">
-          {!isConfigured && (
-            <p role="alert" className="mb-6 rounded-md border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-300">
-              Firebase is not configured yet. Add the Firebase web app settings to
-              <code className="mx-1">frontend/.env.local</code>, then restart the frontend.
-            </p>
-          )}
-          {authError && (
-            <p role="alert" className="mb-6 rounded-md border border-rose-500/30 bg-rose-500/10 p-3 text-sm text-rose-300">
-              {authError}
-            </p>
-          )}
+      <section
+        aria-label="Authentication"
+        className="flex w-full max-w-md flex-col gap-6 rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-8"
+      >
+        {!isConfigured && (
+          <p role="alert" className="rounded-sm bg-warn/10 p-3 text-body-md text-warn">
+            Firebase is not configured yet. Add the Firebase web app settings to
+            <code className="mx-1 font-mono">frontend/.env.local</code>, then restart the frontend.
+          </p>
+        )}
+        {authError && (
+          <p role="alert" className="rounded-sm bg-light-error-container p-3 text-body-md text-light-on-error-container">
+            {authError}
+          </p>
+        )}
 
-          <form className="space-y-6" onSubmit={handleSubmit}>
-            <div>
-              <label htmlFor="email" className="block text-sm font-medium text-slate-300">
-                Email address
-              </label>
-              <input
-                id="email"
-                name="email"
-                type="email"
-                autoComplete="email"
-                required
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-                className="mt-1 appearance-none block w-full px-3 py-2 border border-[#212638] rounded-md shadow-sm placeholder-slate-500 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm bg-[#131622] text-white"
-              />
-            </div>
+        <form className="flex flex-col gap-5" onSubmit={handleSubmit}>
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="email" className={labelCls}>Email address</label>
+            <input
+              id="email"
+              name="email"
+              type="email"
+              autoComplete="email"
+              required
+              placeholder="you@example.com"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              className={inputCls}
+            />
+          </div>
 
-            {!isResettingPassword && (
-              <div>
-                <label htmlFor="password" className="block text-sm font-medium text-slate-300">
-                  Password
-                </label>
+          {!isResettingPassword && (
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="password" className={labelCls}>Password</label>
+              <div className="relative flex items-center">
                 <input
                   id="password"
                   name="password"
-                  type="password"
+                  type={showPassword ? "text" : "password"}
                   autoComplete={isCreatingAccount ? "new-password" : "current-password"}
                   minLength={6}
                   required
+                  placeholder="Enter your password"
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
-                  className="mt-1 appearance-none block w-full px-3 py-2 border border-[#212638] rounded-md shadow-sm placeholder-slate-500 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm bg-[#131622] text-white"
+                  className={`${inputCls} pr-11`}
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  className="absolute right-3 text-light-on-surface-variant hover:text-light-on-surface"
+                >
+                  {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                </button>
               </div>
-            )}
+            </div>
+          )}
 
-            {isCreatingAccount && (
-              <div>
-                <label htmlFor="confirm-password" className="block text-sm font-medium text-slate-300">
-                  Confirm password
-                </label>
-                <input
-                  id="confirm-password"
-                  name="confirm-password"
-                  type="password"
-                  autoComplete="new-password"
-                  minLength={6}
-                  required
-                  value={confirmPassword}
-                  onChange={(event) => setConfirmPassword(event.target.value)}
-                  className="mt-1 appearance-none block w-full px-3 py-2 border border-[#212638] rounded-md shadow-sm placeholder-slate-500 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm bg-[#131622] text-white"
-                />
-              </div>
-            )}
+          {isCreatingAccount && (
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="confirm-password" className={labelCls}>Confirm password</label>
+              <input
+                id="confirm-password"
+                name="confirm-password"
+                type={showPassword ? "text" : "password"}
+                autoComplete="new-password"
+                minLength={6}
+                required
+                placeholder="Re-enter your password"
+                value={confirmPassword}
+                onChange={(event) => setConfirmPassword(event.target.value)}
+                className={inputCls}
+              />
+            </div>
+          )}
 
-            {errorMessage && (
-              <p role="alert" className="text-sm text-rose-400">{errorMessage}</p>
-            )}
-            {successMessage && (
-              <p role="status" className="text-sm text-emerald-400">{successMessage}</p>
-            )}
+          {errorMessage && (
+            <p role="alert" className="text-body-md text-bad">{errorMessage}</p>
+          )}
+          {successMessage && (
+            <p role="status" className="text-body-md text-good">{successMessage}</p>
+          )}
 
-            <button
-              type="submit"
-              disabled={!isConfigured || authLoading || isSubmitting}
-              className="w-full flex items-center justify-center gap-2 py-2.5 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 transition-colors disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {isSubmitting && <LoaderCircle size={16} className="animate-spin" />}
-              {isResettingPassword
-                ? "Send reset link"
-                : isCreatingAccount
-                  ? "Create account"
-                  : "Sign in"}
-            </button>
-          </form>
+          <button
+            type="submit"
+            disabled={!isConfigured || authLoading || isSubmitting}
+            className="flex w-full items-center justify-center gap-2 rounded-sm bg-light-primary px-4 py-2.5 font-label text-label-lg text-light-on-primary transition-colors duration-150 hover:bg-light-primary-container disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {isSubmitting && <LoaderCircle size={16} className="animate-spin" />}
+            {isResettingPassword
+              ? "Send reset link"
+              : isCreatingAccount
+                ? "Create account"
+                : "Sign in"}
+          </button>
+        </form>
 
-          {isConfigured && !isCreatingAccount && !isResettingPassword && (
+        {isConfigured && !isCreatingAccount && !isResettingPassword && (
+          <button
+            type="button"
+            onClick={() => {
+              setIsResettingPassword(true);
+              setErrorMessage(null);
+              setSuccessMessage(null);
+            }}
+            disabled={isSubmitting}
+            className="text-center font-label text-label-md text-light-tertiary hover:underline disabled:opacity-50"
+          >
+            Forgot password?
+          </button>
+        )}
+
+        <div className="flex items-center justify-center gap-1.5 border-t border-light-outline-variant pt-5 text-center">
+          {isResettingPassword ? (
             <button
               type="button"
               onClick={() => {
-                setIsResettingPassword(true);
+                setIsResettingPassword(false);
                 setErrorMessage(null);
                 setSuccessMessage(null);
               }}
-              disabled={isSubmitting}
-              className="mt-4 w-full text-center text-sm text-indigo-400 hover:text-indigo-300 disabled:opacity-50"
+              className="font-label text-label-md text-light-tertiary hover:underline"
             >
-              Forgot password?
+              Back to sign in
             </button>
-          )}
-
-          <div className="mt-6 border-t border-[#212638] pt-5 text-center text-sm text-slate-500">
-            {isResettingPassword ? (
+          ) : (
+            <>
+              <span className="text-body-md text-light-on-surface-variant">
+                {isCreatingAccount ? "Already have an account?" : "New to Orchestra?"}
+              </span>
               <button
                 type="button"
-                onClick={() => {
-                  setIsResettingPassword(false);
-                  setErrorMessage(null);
-                  setSuccessMessage(null);
-                }}
-                className="text-indigo-400 hover:text-indigo-300"
+                onClick={toggleAccountMode}
+                className="font-label text-label-md text-light-tertiary hover:underline"
               >
-                Back to sign in
+                {isCreatingAccount ? "Sign in" : "Create account"}
               </button>
-            ) : (
-              <>
-                {isCreatingAccount ? "Already have an account? " : "New to Orchestra? "}
-                <button
-                  type="button"
-                  onClick={toggleAccountMode}
-                  className="text-indigo-400 hover:text-indigo-300"
-                >
-                  {isCreatingAccount ? "Sign in" : "Create account"}
-                </button>
-              </>
-            )}
-          </div>
+            </>
+          )}
         </div>
-      </div>
+      </section>
     </main>
   );
 }

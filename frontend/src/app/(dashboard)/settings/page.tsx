@@ -1,109 +1,203 @@
 "use client";
 import { useState } from "react";
-import { User, Lock, Moon, Sun } from "lucide-react";
+import { FirebaseError } from "firebase/app";
+import {
+  EmailAuthProvider,
+  reauthenticateWithCredential,
+  updatePassword,
+  updateProfile,
+} from "firebase/auth";
+import { Contrast, Lock, Sun, User } from "lucide-react";
+import { PageHero } from "@/components/PageHero";
+import { useAuth } from "@/contexts/AuthContext";
+
+const inputCls =
+  "w-full rounded-sm border border-light-outline-variant bg-light-surface-container-high px-4 py-2.5 font-body text-body-md text-light-on-surface placeholder:text-light-on-surface-variant focus:border-light-primary focus:outline-none focus:ring-1 focus:ring-light-primary disabled:opacity-70";
+const btnCls =
+  "rounded-sm bg-light-primary px-4 py-2.5 font-label text-label-lg text-light-on-primary transition-colors duration-150 hover:bg-light-primary-container disabled:cursor-not-allowed disabled:opacity-60";
+
+type Notice = { kind: "ok" | "error"; text: string } | null;
+
+function NoticeText({ notice }: { notice: Notice }) {
+  if (!notice) return null;
+  return (
+    <p
+      role={notice.kind === "error" ? "alert" : "status"}
+      className={`text-body-md ${notice.kind === "error" ? "text-bad" : "text-good"}`}
+    >
+      {notice.text}
+    </p>
+  );
+}
 
 export default function SettingsPage() {
-  const [theme, setTheme] = useState<"dark" | "light">("dark");
+  const { user } = useAuth();
+  const [username, setUsername] = useState(user?.displayName ?? "");
+  const [accountNotice, setAccountNotice] = useState<Notice>(null);
+  const [savingAccount, setSavingAccount] = useState(false);
 
-  const toggleTheme = () => {
-    const nextTheme = theme === "dark" ? "light" : "dark";
-    setTheme(nextTheme);
-    // In a real app we'd apply this to document.documentElement
-    if (nextTheme === "light") {
-      document.documentElement.classList.remove("dark");
-    } else {
-      document.documentElement.classList.add("dark");
+  const [currentPw, setCurrentPw] = useState("");
+  const [newPw, setNewPw] = useState("");
+  const [pwNotice, setPwNotice] = useState<Notice>(null);
+  const [savingPw, setSavingPw] = useState(false);
+
+  const saveAccount = async () => {
+    if (!user) return;
+    setSavingAccount(true);
+    setAccountNotice(null);
+    try {
+      await updateProfile(user, { displayName: username.trim() || null });
+      setAccountNotice({ kind: "ok", text: "Profile updated." });
+    } catch (error) {
+      console.error("Profile update failed", error);
+      setAccountNotice({ kind: "error", text: "Could not update your profile. Please try again." });
+    } finally {
+      setSavingAccount(false);
+    }
+  };
+
+  const changePassword = async () => {
+    if (!user?.email) return;
+    setPwNotice(null);
+    if (newPw.length < 6) {
+      setPwNotice({ kind: "error", text: "The new password must be at least 6 characters." });
+      return;
+    }
+    setSavingPw(true);
+    try {
+      await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, currentPw));
+      await updatePassword(user, newPw);
+      setCurrentPw("");
+      setNewPw("");
+      setPwNotice({ kind: "ok", text: "Password updated." });
+    } catch (error) {
+      const code = error instanceof FirebaseError ? error.code : "";
+      setPwNotice({
+        kind: "error",
+        text:
+          code === "auth/invalid-credential" || code === "auth/wrong-password"
+            ? "The current password is incorrect."
+            : code === "auth/weak-password"
+              ? "Choose a stronger password."
+              : code === "auth/too-many-requests"
+                ? "Too many attempts. Wait a moment and try again."
+                : "Could not update your password. Please try again.",
+      });
+    } finally {
+      setSavingPw(false);
     }
   };
 
   return (
-    <div className="animate-in fade-in slide-in-from-bottom-4 duration-500 max-w-3xl">
-      <h1 className="text-3xl font-semibold mb-2 text-white">Settings</h1>
-       <p className="text-slate-400 mb-8">
-        Manage your account preferences, appearance, and credentials.
-      </p>
+    <div className="flex flex-col gap-6">
+      <PageHero
+        title="Settings"
+        subtitle="Manage your account preferences, appearance, and credentials."
+      />
 
-      <div className="space-y-6">
-        
-        {/* Profile Settings */}
-        <div className="bg-[#10131E] border border-[#1e2330] rounded-xl p-6">
-          <h2 className="text-lg font-medium text-white mb-4 flex items-center gap-2">
-            <User size={18} className="text-indigo-400" /> Account Settings
-          </h2>
-          <div className="space-y-4">
-             <div>
-                <label className="block text-sm font-medium text-slate-400 mb-1">Username</label>
-                <input 
-                  type="text" 
-                  defaultValue="ai_orchestrator_admin"
-                  className="w-full bg-[#131622] border border-[#212638] rounded-lg px-4 py-2.5 text-slate-200 focus:outline-none focus:border-indigo-500"
-                />
-             </div>
-             <div>
-                <label className="block text-sm font-medium text-slate-400 mb-1">Email</label>
-                <input 
-                  type="email" 
-                  defaultValue="admin@orchestrator.ai"
-                  className="w-full bg-[#131622] border border-[#212638] rounded-lg px-4 py-2.5 text-slate-200 focus:outline-none focus:border-indigo-500"
-                />
-             </div>
-          </div>
-        </div>
-
-        {/* Security */}
-        <div className="bg-[#10131E] border border-[#1e2330] rounded-xl p-6">
-          <h2 className="text-lg font-medium text-white mb-4 flex items-center gap-2">
-            <Lock size={18} className="text-emerald-400" /> Security
-          </h2>
-          <div className="space-y-4">
-             <div>
-                <label className="block text-sm font-medium text-slate-400 mb-1">Current Password</label>
-                <input 
-                  type="password" 
-                  placeholder="********"
-                  className="w-full bg-[#131622] border border-[#212638] rounded-lg px-4 py-2.5 text-slate-200 focus:outline-none focus:border-indigo-500"
-                />
-             </div>
-             <div>
-                <label className="block text-sm font-medium text-slate-400 mb-1">New Password</label>
-                <input 
-                  type="password" 
-                  className="w-full bg-[#131622] border border-[#212638] rounded-lg px-4 py-2.5 text-slate-200 focus:outline-none focus:border-indigo-500"
-                />
-             </div>
-             <div className="flex justify-end pt-2">
-                <button className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium rounded-lg transition-colors">
-                  Update Password
-                </button>
-             </div>
-          </div>
-        </div>
-
-        {/* Appearance */}
-        <div className="bg-[#10131E] border border-[#1e2330] rounded-xl p-6">
-          <h2 className="text-lg font-medium text-white mb-4 flex items-center gap-2">
-            {theme === "dark" ? (
-              <Moon size={18} className="text-amber-200" />
-            ) : (
-              <Sun size={18} className="text-amber-500" />
-            )}
-             Appearance
-          </h2>
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-slate-200 font-medium">Theme Preference</p>
-              <p className="text-sm text-slate-400">Light or dark mode</p>
+      <div className="flex max-w-3xl flex-col gap-6">
+        <section
+          aria-label="Account settings"
+          className="flex flex-col gap-5 rounded-md border border-light-outline-variant bg-light-surface-container-lowest p-6"
+        >
+          <SectionHeader icon={<User size={20} className="text-light-tertiary" />} title="Account Settings" />
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="settings-username" className="font-label text-label-md text-light-on-surface-variant">Username</label>
+              <input
+                id="settings-username"
+                type="text"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                placeholder="Your display name"
+                className={inputCls}
+              />
             </div>
-            <button 
-              onClick={toggleTheme}
-              className="px-4 py-2 border border-[#212638] bg-[#1A1F2C] hover:bg-[#212638] text-slate-200 text-sm font-medium rounded-lg transition-colors"
-            >
-              Toggle to {theme === "dark" ? "Light" : "Dark"}
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="settings-email" className="font-label text-label-md text-light-on-surface-variant">Email</label>
+              <input id="settings-email" type="email" value={user?.email ?? ""} readOnly disabled className={inputCls} />
+            </div>
+          </div>
+          <div className="flex items-center justify-end gap-4 pt-2">
+            <NoticeText notice={accountNotice} />
+            <button type="button" onClick={saveAccount} disabled={savingAccount || !user} className={btnCls}>
+              {savingAccount ? "Saving..." : "Save Changes"}
             </button>
           </div>
-        </div>
+        </section>
 
+        <section
+          aria-label="Security settings"
+          className="flex flex-col gap-5 rounded-md border border-light-outline-variant bg-light-surface-container-lowest p-6"
+        >
+          <SectionHeader icon={<Lock size={20} className="text-good" />} title="Security" />
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="settings-current-pw" className="font-label text-label-md text-light-on-surface-variant">Current Password</label>
+              <input
+                id="settings-current-pw"
+                type="password"
+                autoComplete="current-password"
+                value={currentPw}
+                onChange={(e) => setCurrentPw(e.target.value)}
+                placeholder="••••••••••••"
+                className={inputCls}
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="settings-new-pw" className="font-label text-label-md text-light-on-surface-variant">New Password</label>
+              <input
+                id="settings-new-pw"
+                type="password"
+                autoComplete="new-password"
+                value={newPw}
+                onChange={(e) => setNewPw(e.target.value)}
+                placeholder="Minimum 6 characters"
+                className={inputCls}
+              />
+            </div>
+          </div>
+          <div className="flex items-center justify-end gap-4 pt-2">
+            <NoticeText notice={pwNotice} />
+            <button
+              type="button"
+              onClick={changePassword}
+              disabled={savingPw || !currentPw || !newPw}
+              className={btnCls}
+            >
+              {savingPw ? "Updating..." : "Update Password"}
+            </button>
+          </div>
+        </section>
+
+        <section
+          aria-label="Appearance settings"
+          className="flex flex-col gap-4 rounded-md border border-light-outline-variant bg-light-surface-container-lowest p-6"
+        >
+          <SectionHeader icon={<Sun size={20} className="text-warn" />} title="Appearance" />
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <p className="font-title text-title-md text-light-on-surface">Theme Preference</p>
+              <p className="text-body-md text-light-on-surface-variant">Orchestra AI currently uses the light theme.</p>
+            </div>
+            <span className="inline-flex items-center gap-2 rounded-sm border border-light-outline-variant bg-light-surface-container-high px-4 py-2.5 font-label text-label-lg text-light-on-surface">
+              <Contrast size={16} aria-hidden="true" />
+              Light Mode Active
+            </span>
+          </div>
+        </section>
       </div>
     </div>
+  );
+}
+
+function SectionHeader({ icon, title }: { icon: React.ReactNode; title: string }) {
+  return (
+    <header className="flex items-center gap-3 border-b border-light-outline-variant pb-4">
+      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-sm bg-light-surface-container-high">
+        {icon}
+      </div>
+      <h2 className="font-title text-title-lg text-light-on-surface">{title}</h2>
+    </header>
   );
 }

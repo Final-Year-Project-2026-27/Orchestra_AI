@@ -1,27 +1,33 @@
-import { ShieldCheck, GitPullRequest, Award } from "lucide-react";
+import { ShieldCheck, Route, ClipboardCheck } from "lucide-react";
 
 export function FeatureCards() {
   return (
-    <div className="grid grid-cols-1 md:grid-cols-3 gap-6 max-w-5xl mb-12">
+    <section
+      aria-label="Agent pipeline architecture"
+      className="grid grid-cols-1 items-stretch gap-4 md:grid-cols-3"
+    >
       <Card
-        icon={<ShieldCheck className="text-indigo-400" size={24} />}
+        icon={<ShieldCheck size={22} className="text-light-tertiary" />}
+        accent="text-light-tertiary"
         title="Guardrail-first"
-        badge="PROMPT ANALYSIS"
+        badge="Prompt Analysis"
         description="Every user prompt is pre-scanned and sanitized for structural payload threats and prompt injections before agent hand-off."
       />
       <Card
-        icon={<GitPullRequest className="text-emerald-400" size={24} />}
+        icon={<Route size={22} className="text-good" />}
+        accent="text-good"
         title="Parallel research"
-        badge="WEB + VECTOR CHECK"
-        description="Orchestrator spawns concurrent query tasks directly querying live search indexes and vector DB vectors."
+        badge="Web + Vector Check"
+        description="Orchestrator spawns concurrent query tasks directly querying live search indexes and vector DB embeddings."
       />
       <Card
-        icon={<Award className="text-amber-400" size={24} />}
+        icon={<ClipboardCheck size={22} className="text-warn" />}
+        accent="text-warn"
         title="Verified citations"
-        badge="ACCURACY FLAGS"
+        badge="Accuracy Flags"
         description="Claims are cross-compared dynamically. Sources lacking cryptographic or structural proof are flagged for evaluation."
       />
-    </div>
+    </section>
   );
 }
 
@@ -30,26 +36,26 @@ function Card({
   description,
   icon,
   badge,
+  accent,
 }: {
   title: string;
   description: string;
   icon: React.ReactNode;
   badge: string;
+  accent: string;
 }) {
   return (
-    <div className="bg-[#10131E] border border-[#1e2330] rounded-xl p-6 flex flex-col gap-4 hover:border-slate-700 transition-colors">
-      <div className="flex items-start justify-between">
-        <div className="w-12 h-12 rounded-lg bg-[#181C2A] flex items-center justify-center border border-[#212638]">
+    <article className="flex h-full flex-col gap-4 rounded-md border border-light-outline-variant bg-light-surface-container-lowest p-6">
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-sm bg-light-surface-container-high">
           {icon}
         </div>
-        <span className="text-[10px] font-bold tracking-wider text-indigo-400 uppercase">
-          {badge}
-        </span>
+        <span className={`font-label text-label-sm uppercase tracking-wider ${accent}`}>{badge}</span>
       </div>
       <div>
-        <h3 className="text-lg font-semibold text-white mb-2">{title}</h3>
-        <p className="text-sm text-slate-400 leading-relaxed">{description}</p>
+        <h2 className="mb-1.5 font-title text-title-lg text-light-on-surface">{title}</h2>
+        <p className="text-pretty text-body-md text-light-on-surface-variant">{description}</p>
       </div>
-    </div>
+    </article>
   );
 }
