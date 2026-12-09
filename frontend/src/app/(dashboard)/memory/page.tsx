@@ -1,70 +1,114 @@
-import { Database, HardDrive, Cpu } from "lucide-react";
+import { Check, Cpu, Database, HardDrive } from "lucide-react";
+import { PageHero } from "@/components/PageHero";
 import { MemoryHistory } from "@/components/MemoryHistory";
+
+function UsageCard({
+  icon: Icon,
+  title,
+  value,
+  limit,
+  percent,
+  caption,
+  progressColor,
+}: {
+  icon: typeof Cpu;
+  title: string;
+  value: string;
+  limit: string;
+  percent: number;
+  caption: string;
+  progressColor: string;
+}) {
+  return (
+    <article className="rounded-[12px] border border-[#D6D9DF] bg-white p-5 sm:p-6">
+      <header className="mb-6 flex items-center gap-3">
+        <span className="flex h-10 w-10 items-center justify-center rounded-[9px] bg-[#EEF0F4] text-[#18191D]">
+          <Icon size={19} aria-hidden="true" />
+        </span>
+        <h2 className="font-headline text-title-md text-[#18191D]">{title}</h2>
+      </header>
+      <div className="mb-2 flex items-end justify-between gap-3">
+        <span className="font-mono text-3xl font-semibold tabular-nums tracking-tight text-[#18191D]">
+          {value}
+        </span>
+        <span className="pb-1 font-mono text-mono-md tabular-nums text-[#62656D]">{limit}</span>
+      </div>
+      <div
+        className="h-2.5 overflow-hidden rounded-full bg-[#EEF0F4]"
+        role="progressbar"
+        aria-label={title}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={percent}
+      >
+        <div className={`h-full rounded-full ${progressColor}`} style={{ width: `${percent}%` }} />
+      </div>
+      <p className="mt-2 text-label-md text-[#62656D]">{caption}</p>
+    </article>
+  );
+}
 
 export default function MemoryPage() {
   return (
-    <div className="animate-in fade-in slide-in-from-bottom-4 duration-500">
-      <h1 className="text-3xl font-semibold mb-2 text-white">Memory & Tokens</h1>
-      <p className="text-slate-400 mb-8 max-w-2xl">
-        Your research history, exports, and storage usage.
-      </p>
+    <div className="space-y-6">
+      <PageHero
+        title="Memory & Tokens"
+        subtitle="Your research history, exported reports, and vector storage allocation."
+        aside={
+          <span className="inline-flex items-center rounded-full bg-[#2C2E34] px-3.5 py-2 font-label text-label-md text-[#F5F6F8]">
+            Pro Plan · Active
+          </span>
+        }
+      />
 
-      <div className="max-w-4xl mb-10">
-        <MemoryHistory />
-      </div>
+      <section
+        aria-label="Plan allocation"
+        className="grid grid-cols-1 gap-4 lg:grid-cols-3"
+      >
+        <UsageCard
+          icon={Cpu}
+          title="Token Usage (Cycle)"
+          value="7.8M"
+          limit="/ 10M limit"
+          percent={78}
+          caption="78% of monthly allocation used"
+          progressColor="bg-[#2A5A9E]"
+        />
+        <UsageCard
+          icon={HardDrive}
+          title="Vector Storage"
+          value="1.2 GB"
+          limit="/ 5.0 GB"
+          percent={24}
+          caption="24% of vector storage used"
+          progressColor="bg-[#1D6B45]"
+        />
+        <article className="rounded-[12px] border border-[#D6D9DF] bg-white p-5 sm:p-6">
+          <header className="flex items-start justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <span className="flex h-10 w-10 items-center justify-center rounded-[9px] bg-[#EEF0F4] text-[#18191D]">
+                <Database size={19} aria-hidden="true" />
+              </span>
+              <h2 className="font-headline text-title-md text-[#18191D]">Pro Plan</h2>
+            </div>
+            <span className="rounded-full bg-[#EAF4EE] px-2.5 py-1 font-label text-label-sm text-[#1D6B45]">
+              ACTIVE
+            </span>
+          </header>
+          <ul className="mt-6 space-y-3">
+            {["10M tokens per month", "5 GB vector storage", "Up to 15 parallel agents"].map(
+              (benefit) => (
+                <li key={benefit} className="flex items-center gap-2.5 text-body-md text-[#62656D]">
+                  <Check size={16} className="shrink-0 text-[#1D6B45]" aria-hidden="true" />
+                  {benefit}
+                </li>
+              ),
+            )}
+          </ul>
+        </article>
+      </section>
 
-      <div className="grid md:grid-cols-2 gap-8 mb-10 max-w-4xl">
-        <div className="bg-[#10131E] border border-[#1e2330] rounded-xl p-6">
-          <div className="flex items-center gap-3 mb-6">
-            <Cpu className="text-indigo-400" />
-            <h2 className="text-lg font-medium text-white">Token Usage (Current Cycle)</h2>
-          </div>
-          <div className="flex items-end justify-between mb-2">
-            <span className="text-3xl font-bold text-white">7.8M</span>
-            <span className="text-slate-400 text-sm">/ 10M Limit</span>
-          </div>
-          <div className="w-full bg-[#1A1F2C] rounded-full h-2.5 mb-2">
-            <div className="bg-indigo-600 h-2.5 rounded-full" style={{ width: "78%" }}></div>
-          </div>
-          <p className="text-xs text-slate-500">78% of your monthly allocation used.</p>
-        </div>
-
-        <div className="bg-[#10131E] border border-[#1e2330] rounded-xl p-6">
-          <div className="flex items-center gap-3 mb-6">
-            <HardDrive className="text-emerald-400" />
-            <h2 className="text-lg font-medium text-white">Vector Storage</h2>
-          </div>
-          <div className="flex items-end justify-between mb-2">
-            <span className="text-3xl font-bold text-white">1.2 GB</span>
-            <span className="text-slate-400 text-sm">/ 5.0 GB</span>
-          </div>
-          <div className="w-full bg-[#1A1F2C] rounded-full h-2.5 mb-2">
-            <div className="bg-emerald-500 h-2.5 rounded-full" style={{ width: "24%" }}></div>
-          </div>
-          <p className="text-xs text-slate-500">24% of vector storage capacity used.</p>
-        </div>
-      </div>
-
-      <h2 className="text-xl font-medium text-white mb-4">Current Plan</h2>
-      <div className="bg-[#10131E] border border-indigo-500/30 rounded-xl p-6 max-w-4xl relative overflow-hidden">
-        <div className="absolute top-0 right-0 px-4 py-1 bg-indigo-600/20 text-indigo-400 text-xs font-bold rounded-bl-lg">
-          ACTIVE
-        </div>
-        <div className="flex items-center gap-4 mb-4">
-          <Database className="text-indigo-400" size={32} />
-          <div>
-            <h3 className="text-lg font-semibold text-white">Pro Plan</h3>
-            <p className="text-slate-400 text-sm">Advanced capabilities for orchestrating complex multi-agent architectures.</p>
-          </div>
-        </div>
-
-        <ul className="text-sm text-slate-300 space-y-2 mt-6">
-          <li className="flex items-center gap-2">✓ 10M Tokens per month</li>
-          <li className="flex items-center gap-2">✓ 5GB Vector Storage</li>
-          <li className="flex items-center gap-2">✓ Up to 15 parallel agents</li>
-          <li className="flex items-center gap-2">✓ Priority live execution trace</li>
-        </ul>
-      </div>
+      <MemoryHistory />
     </div>
   );
 }

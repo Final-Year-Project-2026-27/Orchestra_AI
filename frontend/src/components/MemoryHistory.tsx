@@ -51,37 +51,46 @@ export function MemoryHistory() {
   const exportsFor = (runId: string) => exportsList.filter((x) => x.run_id === runId);
 
   return (
-    <section className="rounded-xl border border-[#1e2330] bg-[#10131E]">
-      <header className="border-b border-[#1e2330] px-5 py-4">
-        <h2 className="text-sm font-semibold text-white">History</h2>
-        <p className="mt-1 text-xs text-slate-500">
-          Every question you asked is kept here, even after it leaves Overview.
+    <section className="overflow-hidden rounded-[12px] border border-[#D6D9DF] bg-white">
+      <header className="flex flex-wrap items-start justify-between gap-3 border-b border-[#D6D9DF] px-5 py-4 sm:px-6">
+        <div>
+          <h2 className="font-headline text-title-lg text-[#18191D]">History</h2>
+          <p className="mt-1 text-body-md text-[#62656D]">
+            Every question you asked is kept here, even after it leaves Overview.
+          </p>
+        </div>
+        <p className="font-mono text-mono-md tabular-nums text-[#62656D]">
+          {runs?.length ?? 0} archived runs
         </p>
       </header>
 
-      <div className="divide-y divide-[#1e2330]">
-        {error && <p role="alert" className="px-5 py-6 text-center text-sm text-rose-400">{error}</p>}
-        {!error && runs === null && <p className="px-5 py-10 text-center text-sm text-slate-500">Loading...</p>}
+      <div className="divide-y divide-[#D6D9DF]">
+        {error && <p role="alert" className="px-5 py-6 text-center text-body-md text-[#B3261E]">{error}</p>}
+        {!error && runs === null && <p className="px-5 py-10 text-center text-body-md text-[#62656D]">Loading history…</p>}
         {!error && runs !== null && runs.length === 0 && (
-          <p className="px-5 py-10 text-center text-sm text-slate-500">No history yet.</p>
+          <p className="px-5 py-10 text-center text-body-md text-[#62656D]">No history yet.</p>
         )}
 
         {!error && (runs ?? []).map((run) => {
           const ex = exportsFor(run.id);
           return (
-            <div key={run.id} className="flex items-start gap-4 px-5 py-4">
-              <Link href={`/workflows?run=${encodeURIComponent(run.id)}`} className="min-w-0 flex-1 hover:opacity-90">
-                <h3 className="truncate text-sm font-medium text-slate-100">{run.query}</h3>
-                <p className="mt-1 text-xs text-slate-500">
-                  {describeRun(run)} · {new Date(run.created_at).toLocaleString()} ({formatRelativeTime(run.created_at)})
+            <div key={run.id} className="group flex items-start gap-4 px-5 py-4 transition-colors hover:bg-[#F4F5F7] sm:px-6">
+              <Link href={`/workflows?run=${encodeURIComponent(run.id)}`} className="min-w-0 flex-1">
+                <h3 className="truncate font-label text-label-lg text-[#18191D]">{run.query}</h3>
+                <p className="mt-1 font-mono text-mono-md tabular-nums text-[#62656D]">
+                  {describeRun(run)} · {new Date(run.created_at).toLocaleDateString("en-US", {
+                    month: "short",
+                    day: "2-digit",
+                    year: "numeric",
+                  })} · {formatRelativeTime(run.created_at)}
                 </p>
                 {run.error && (run.status === "failed" || run.status === "interrupted") && (
-                  <p className="mt-1 truncate text-xs text-rose-400/80">{run.error}</p>
+                  <p className="mt-2 truncate text-label-md text-[#B3261E]">{run.error}</p>
                 )}
                 {ex.length > 0 && (
                   <ul className="mt-2 space-y-1">
                     {ex.map((x) => (
-                      <li key={x.id} className="flex items-center gap-1.5 text-xs text-emerald-400/90">
+                      <li key={x.id} className="flex items-center gap-1.5 text-label-md text-[#1D6B45]">
                         <FileDown size={12} />
                         Exported {x.kind.toUpperCase()} · {x.file_path} · {formatRelativeTime(x.created_at)}
                       </li>
@@ -92,7 +101,7 @@ export function MemoryHistory() {
               <button
                 type="button"
                 onClick={() => handleDelete(run)}
-                className="shrink-0 rounded-lg border border-[#2A3143] p-2 text-slate-400 transition-colors hover:border-rose-500/40 hover:text-rose-400"
+                className="shrink-0 rounded-[9px] border border-[#D6D9DF] p-2 text-[#62656D] transition-colors hover:border-[#B3261E] hover:text-[#B3261E]"
                 aria-label="Delete this run"
                 title="Delete"
               >
